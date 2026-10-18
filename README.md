@@ -1,8 +1,7 @@
 # Carl
 
 Opinionated AI development workflow CLI: ask about the code, plan a change,
-write it, review your own changes, work through review feedback, review a
-teammate's PR.
+write it, review your own changes.
 
 ## Why
 
@@ -34,11 +33,6 @@ to pass.
 - AWS credentials with Bedrock access, in the environment or a profile the AWS
   SDK chain can find (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, `~/.aws`,
   or an IAM role).
-- `gh` CLI, installed and authenticated — required only for `carl pr-review`,
-  which reads the PR diff with it.
-- [`tuicr`](https://github.com/agavra/tuicr) — required only for
-  `carl pr-review`, which opens the drafted comments in it
-  (`brew install tuicr`).
 - `just` — optional; it only saves you writing the shim by hand.
 
 ## Install
@@ -83,6 +77,30 @@ transcripts there.
 scripts were skipped. That is expected and nothing is broken: the SDK's binaries
 are prebuilt.
 
+## Neovim
+
+`carl serve` speaks JSON lines on stdin and stdout, and the repo root is also an
+nvim plugin that drives it with two floats: a prompt and a response. Add the
+clone to the runtimepath (lazy.nvim: `dir = "~/src-dheater/carl"`) with `carl`
+on your `PATH`, or set `vim.g.carl_cmd = { "node", "/path/dist/carl.mjs", "serve" }`.
+
+| Command | Does |
+| --- | --- |
+| `:CarlPlan` | Plan in the prompt float; the reply opens in the response float and is saved to `.agent/notes/plan.md`. |
+| `:CarlTest [recipe]` | Runs `just <recipe>` (default `test`). A failure opens its output; a pass only notifies. |
+| `:CarlWhy` | Opens an ask prompt about the last test run. The output and the diff go out when you send. |
+| `:CarlReview` | Reviews the working-copy diff. |
+| `:CarlAsk` | Asks a question. |
+| `:CarlExplain [question]` | Explains the cursor line or the visual selection. |
+| `:CarlEdit {instruction}` | Replaces the selection, or inserts below the cursor line. `u` undoes it. |
+| `:CarlToggle` | Hides whichever float is showing, or shows the draft, or the last reply. |
+| `:CarlModel`, `:CarlEffort`, `:CarlStop` | Session settings; stop the server. |
+
+`:w` or `:wq` in the prompt sends it; `:q` discards the draft; `:CarlToggle`
+hides it and keeps it. `:CarlEdit` is the only command that changes your code,
+and it discards a reply if the buffer changed while it ran. Replies are appended
+to `.agent/carl/transcript.md`. Specs: `just test-lua`.
+
 ## Configuration
 
 On first run, carl writes `~/.config/carl/config.json`:
@@ -93,9 +111,7 @@ On first run, carl writes `~/.config/carl/config.json`:
     "code": "sonnet5.5",
     "ask": "sonnet5.5",
     "plan": "opus5.5",
-    "feedback": "sonnet5.5",
-    "review": "sonnet5.5",
-    "pr-review": "sonnet5.5"
+    "review": "sonnet5.5"
   }
 }
 ```
@@ -141,7 +157,7 @@ config.json that still names it keeps working — the key is ignored.
 ```
 
 `validate` is the shell command that decides whether a change is good. After
-`carl code` or `carl feedback` stops, carl runs it in the workspace root through
+`carl code` stops, carl runs it in the workspace root through
 a shell (so `just lint && just test` works), and if it fails, starts a **fresh**
 session with the original request, the previous session's summary, and the
 command's output — up to `maxRetries` repair runs (default `2`; `0` validates
@@ -160,9 +176,9 @@ summary with the commands that would check its work.
 
 Details worth knowing:
 
-- `carl code` and `carl feedback` validate — they are the two commands that
-  change the workspace. `ask`, `plan` and `review` are read-only and `pr-review`
-  only writes a draft, so there is nothing to check.
+- `carl code` validates — it is the one command that changes the
+  workspace. `ask`, `plan` and `review` are read-only, so there is nothing
+  to check.
 - The model is told which command carl will run, and told not to run it or any
   other test or build. Carl runs the check after the session stops.
 - A second or later repair session is told how many repairs already failed, so
@@ -213,8 +229,7 @@ Three consequences worth knowing:
   `edit`), as earlier runtimes spelled them, so `carl stats` keeps grouping old
   and new runs together.
 - **`ask`, `plan` and `review` are sandboxed read-only** — they cannot write at
-  all. `code`, `feedback` and `pr-review` run workspace-write (`pr-review` only
-  to edit its own draft). Read-only skills get no write tools, and `bash` runs
+  all. `code` runs workspace-write. Read-only skills get no write tools, and `bash` runs
   in the OS sandbox (Seatbelt on macOS, bubblewrap on Linux) with the workspace
   denied for writing, so it cannot route around them. A machine with no sandbox
   fails the run rather than running it unenforced. The sandbox also limits
@@ -237,9 +252,6 @@ carl --version
 | `carl ask [<prompt-file>]`   | Ask a question about the code; read-only, answer opens in editor                            |
 | `carl plan [<prompt-file>]`  | Plan a change without making it; read-only, plan opens in editor                            |
 | `carl review`                | Review staged/uncommitted local changes; open notes in editor                               |
-| `carl feedback [<file>]`     | Assess review comments, apply the correct ones, report each disposition                     |
-| `carl feedback --review`     | Same, reading the comments from `.agent/notes/review.md`                                    |
-| `carl pr-review <pr-number>` | Review a teammate's PR; open the drafted comments in tuicr to edit and submit               |
 | `carl reset`                 | Clear `.agent/`                                                                             |
 | `carl stats`                 | Report cost, tokens, turns, and duration per skill                                          |
 
@@ -311,38 +323,6 @@ channel during a run: carl's approval is the editor, after the run. So
 lands in the same place: explore, do not touch the code, present a plan a human
 approves before anything is built.
 
-## Feedback
-
-`carl feedback` works through review comments: it checks each one, applies the
-ones that hold up, and writes a reply per comment that you can paste back into
-the thread it came from.
-
-```bash
-carl feedback                  # editor opens; paste the PR review
-carl feedback comments.md      # or read it from a file
-carl feedback --review         # or take the comments from .agent/notes/review.md
-```
-
-**The comments are claims, not instructions.** The skill is told to read the
-code each one points at, judge the claim against that code rather than the
-reviewer's confidence, and prove behavioral claims by running something before
-acting on them. A reviewer — human or bot — can cite a language rule that does
-not say what they think it says, or describe a function that has since been
-deleted. Rejecting a wrong comment with evidence is a success; applying one is a
-defect carl introduced.
-
-Every comment gets exactly one verdict: **Applied**, **Applied differently**,
-**Already handled**, **Stale**, **Rejected**, **Deferred**, or **Needs your
-call**. Each becomes its own block in `.agent/notes/feedback.md`, headed with
-the `path:line` or the reviewer's own heading, saying what was checked, what was
-found, and what changed — plain enough to paste into a thread without rewriting
-it. The file ends with the verdict counts, the files changed, and the check that
-was run.
-
-Because it edits code, `carl feedback` validates exactly like `carl code`: the
-`validate` command runs afterwards and a failure starts a repair session. It
-carries the same git policy too — it will not commit for you.
-
 ## Stats
 
 `carl stats` reports what carl costs and how hard it is working, broken out by
@@ -382,73 +362,9 @@ date would make a vendor price change look like a regression in carl. When the
 rate table changes, the next `carl stats` reprices every cached run and says so.
 Historical invoices will not match — use AWS Cost Explorer for billing.
 
-## PR review
-
-```bash
-gh pr checkout <number>
-carl pr-review <number>
-```
-
-The PR number is resolved against the repo in the current directory. Carl
-fetches the authoritative diff from GitHub, runs the review skill, then opens
-[tuicr](https://github.com/agavra/tuicr) on that PR and loads every drafted
-comment into it as a local draft, authored as `carl (<model>)`. You read the
-diff, edit or delete comments, add your own, and `:submit` when you are happy —
-carl never posts anything to GitHub itself. Comments you drop in tuicr are
-dropped.
-
-Carl waits for tuicr to publish its review session before injecting the
-comments, so they appear a moment after the TUI opens (after the commit
-selector, if tuicr shows one).
-
-Comments are written for the person who has to act on them: what is wrong in
-plain language, then one concrete recommendation, in a short paragraph. The
-skill is told to write for a developer six months into the job who does not know
-the codebase, to name a consequence rather than a category ("this crashes when
-the list is empty", not "unhandled edge case"), and to define any term of art in
-the same sentence it uses one. Carl rejects an inline comment that opens with a
-code fence instead of a sentence, and re-runs the session to fix it.
-
-Requires: `gh` and `tuicr` installed, `gh` authenticated, and local HEAD
-matching the PR head commit — the review skill reads workspace files for
-context, so a checkout on a different commit would produce comments about code
-the PR does not contain.
-
-**Reset a draft:** `carl reset` clears `.agent/`. Rerun
-`carl pr-review <number>` to start fresh.
-
 ## Vim integration
 
-I often just open a scratch buffer `:enew` and write a propt there, then use a
-keybind to send the prompt to `carl code`. These are some keybinds for carl that
-I use with nvim:
-
-```
--- Carl: run code skill with current buffer as prompt
-vim.keymap.set("n", "<leader>cc", function()
-  local tmpfile = vim.fn.tempname() .. ".md"
-  vim.fn.writefile(vim.fn.getline(1, "$"), tmpfile)
-  vim.cmd("enew")
-  vim.fn.termopen("carl code " .. tmpfile, {
-    env = { EDITOR = "nvim --server " .. vim.v.servername .. " --remote" },
-    cwd = vim.fn.getcwd(),
-    on_exit = function()
-      vim.fn.delete(tmpfile)
-    end,
-  })
-  vim.cmd("startinsert")
-end, { desc = "Carl: run code skill with current buffer as prompt" })
-
--- Carl: run review skill
-vim.keymap.set("n", "<leader>cr", function()
-  vim.cmd("enew")
-  vim.fn.termopen("carl review", {
-    env = { EDITOR = "nvim --server " .. vim.v.servername .. " --remote" },
-    cwd = vim.fn.getcwd(),
-  })
-  vim.cmd("startinsert")
-end, { desc = "Carl: run review skill" })
-```
+TODO
 
 ## License
 

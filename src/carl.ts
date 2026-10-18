@@ -13,29 +13,14 @@ import {
 } from "./skill";
 import { EFFORT_LEVELS, isEffortLevel } from "./types";
 import type { EffortLevel } from "./types";
+import { serve } from "./serve";
 import { cmdStats } from "./stats-command";
 import { ClaudeRunner, BEDROCK_MODEL_IDS } from "./claude-runner";
-import { runMentorRepl } from "./mentor";
 import type { AgentRunner } from "./types";
 import { collectPrompt, openFileInEditor, getSkillOutputPath } from "./editor";
-import { checkGhCli, fetchPrMetadata, fetchPrDiff } from "./github";
-import { checkTuicrCli, openPrReviewInTuicr } from "./tuicr";
-import {
-  getPrReviewDraftPath,
-  buildPrReviewDraft,
-  parsePrReviewDraftComments,
-  parseDiffHunks,
-  validateCommentsInScope,
-  validateNoDuplicateInlineComments,
-  validateInlineCommentsHaveRationale,
-  type ReviewComment,
-} from "./pr-review-draft";
-import { getGitStatus, getHeadSha } from "./git";
 import { red } from "./colors";
 import * as fs from "fs";
-import * as os from "os";
 import * as path from "path";
-import { spawnSync } from "child_process";
 
 /**
  * The runner for one run: a Claude Agent SDK query on Bedrock for the
@@ -78,7 +63,7 @@ function collectCommandPrompt(
  */
 async function cmdReadOnlyPrompt(
   workspaceRoot: string,
-  skill: "ask" | "plan",
+  skill: "ask" | "plan" | "edit",
   model: string,
   effort: EffortLevel,
   header: string,
@@ -98,8 +83,11 @@ async function cmdReadOnlyPrompt(
     effort,
     await createRunner(skill, model),
   );
+  // An editor integration reads the reply from the notes file itself.
   const outputPath = getSkillOutputPath(workspaceRoot, skill);
-  if (fs.existsSync(outputPath)) openFileInEditor(outputPath);
+  if (skill !== "edit" && fs.existsSync(outputPath)) {
+    openFileInEditor(outputPath);
+  }
   return true;
 }
 
@@ -148,13 +136,12 @@ async function cmdReview(
 }
 
 /**
- * `carl code` and `carl feedback`: one session that changes the workspace, then
- * the configured check, then a repair loop. They differ only in the skill and the
- * question asked in the editor, so they share the outcome reporting below.
+ * `carl code`: one session that changes the workspace, then the configured
+ * check, then a repair loop.
  */
 async function cmdValidatedPrompt(
   workspaceRoot: string,
-  skill: "code" | "feedback",
+  skill: "code",
   header: string,
   model: string,
   effort: EffortLevel,
@@ -218,7 +205,7 @@ async function cmdValidatedPrompt(
 
 /**
  * Notes from an earlier skill, used as this command's prompt: `carl code --plan`
- * takes the plan, `carl feedback --review` takes the review.
+ * takes the plan.
  *
  * The absence is checked here rather than left to the generic "prompt file not
  * found", because the fix is a different command and `carl reset` is a common way
@@ -239,179 +226,6 @@ function savedNotesPromptFile(
     );
   }
   return notesPath;
-}
-
-/**
- * `carl pr-review` takes the PR number of the repo in the current directory;
- * gh and tuicr both resolve owner/repo from the checkout. A URL used to be
- * required, so say so instead of failing on "not a number".
- */
-function parsePrNumber(arg: string): number {
-  if (!/^#?\d+$/.test(arg.trim())) {
-    throw new Error(
-      `\`carl pr-review\` takes the PR number of the repo in the current directory.\n` +
-        `Usage: carl pr-review <pr-number>   (e.g. carl pr-review 42)\n` +
-        `(received: ${JSON.stringify(arg)})`,
-    );
-  }
-  return parseInt(arg.trim().replace(/^#/, ""), 10);
-}
-
-async function cmdPrReview(
-  workspaceRoot: string,
-  prArg: string,
-  model: string,
-  effort: EffortLevel,
-): Promise<void> {
-  const number = parsePrNumber(prArg);
-
-  checkGhCli();
-  checkTuicrCli();
-
-  console.log(`Fetching PR metadata for #${number}...`);
-  const metadata = fetchPrMetadata(workspaceRoot, number);
-
-  const localHead = getHeadSha(workspaceRoot);
-  if (localHead !== metadata.headSha) {
-    throw new Error(
-      `Local HEAD (${localHead.slice(0, 8)}) does not match PR head (${metadata.headSha.slice(0, 8)}).\n` +
-        `Check out the PR branch at the correct commit:\n` +
-        `  git fetch origin && git checkout ${metadata.headSha}`,
-    );
-  }
-
-  const driftedFiles = getGitStatus(workspaceRoot).trackedChanged.filter(
-    (file) => file !== ".agent" && !file.startsWith(".agent/"),
-  );
-  if (driftedFiles.length > 0) {
-    throw new Error(
-      `Local checkout has tracked changes outside .agent and may not match the PR head cleanly.\n` +
-        `Revert or stash these files before reviewing:\n` +
-        driftedFiles.map((file) => `  - ${file}`).join("\n"),
-    );
-  }
-
-  console.log(`Fetching PR diff...`);
-  const prDiff = fetchPrDiff(workspaceRoot, number);
-  if (!prDiff.trim()) {
-    throw new Error(`No diff for PR #${number}. Nothing to review.`);
-  }
-
-  const agentDir = path.join(workspaceRoot, ".agent/notes");
-  fs.mkdirSync(agentDir, { recursive: true });
-  const draftPath = getPrReviewDraftPath(workspaceRoot);
-  const draftRel = path.relative(workspaceRoot, draftPath);
-  const prIdentity = metadata.url;
-  fs.writeFileSync(
-    draftPath,
-    buildPrReviewDraft(prDiff, prIdentity, metadata.headSha),
-    "utf-8",
-  );
-
-  function assertDraftExists(): void {
-    if (!fs.existsSync(draftPath)) {
-      throw new Error(
-        `Draft ${draftRel} is missing.\n` +
-          `Reset .agent and re-run: carl pr-review ${number}`,
-      );
-    }
-  }
-
-  const runner = await createRunner("pr-review", model);
-
-  const initialPrompt = [
-    `Review GitHub PR ${prIdentity}.`,
-    `The draft file is at \`${draftRel}\` and contains the full PR diff.`,
-    `Append \`||| COMMENT\` blocks under \`## Review comments\` per the pr-review skill.`,
-    `Inline comments must reference a path + new-side line that appears in a diff hunk; multi-line ranges must lie within a single hunk.`,
-    `Every inline comment must open with a sentence saying what is wrong, in plain language, then say what you would do about it. Write for a junior developer reading it on GitHub with no other context.`,
-    `Write prose comments only — do not write suggestion blocks.`,
-    `Read any workspace file you need for context. Do not modify any file outside the draft.`,
-  ].join("\n");
-
-  await runSkill(
-    workspaceRoot,
-    "pr-review",
-    initialPrompt,
-    model,
-    effort,
-    runner,
-  );
-  assertDraftExists();
-
-  const hunks = parseDiffHunks(prDiff);
-  function loadCommentsAndErrors(): {
-    comments: ReviewComment[];
-    errors: string[];
-  } {
-    try {
-      const comments = parsePrReviewDraftComments(
-        fs.readFileSync(draftPath, "utf-8"),
-      );
-      return {
-        comments,
-        errors: [
-          ...validateCommentsInScope(comments, hunks),
-          ...validateNoDuplicateInlineComments(comments),
-          ...validateInlineCommentsHaveRationale(comments),
-        ],
-      };
-    } catch (err: any) {
-      return {
-        comments: [],
-        errors: [err?.message ?? String(err)],
-      };
-    }
-  }
-
-  let { comments, errors } = loadCommentsAndErrors();
-
-  if (errors.length > 0) {
-    const rerunPrompt = [
-      `Some review comments in \`${draftRel}\` will be rejected.`,
-      ``,
-      `Errors:`,
-      ...errors.map((e) => `- ${e}`),
-      ``,
-      `Inline comments must reference a path + new-side line that appears in a PR diff hunk (added \`+\` or context line); multi-line ranges must lie within a single hunk.`,
-      `Inline comments must also open with a prose line saying what is wrong, in plain language, before anything else.`,
-      ``,
-      `Edit \`${draftRel}\`: remove or fix only the failing comments and keep the valid ones. Do not modify any other file.`,
-    ].join("\n");
-    await runSkill(
-      workspaceRoot,
-      "pr-review",
-      rerunPrompt,
-      model,
-      effort,
-      runner,
-    );
-    assertDraftExists();
-    ({ comments, errors } = loadCommentsAndErrors());
-  }
-
-  if (errors.length > 0) {
-    throw new Error(
-      `Invalid review comments remain in ${draftRel}:\n` +
-        errors.map((e) => `  - ${e}`).join("\n") +
-        `\nEdit ${draftRel} by hand and re-run: carl pr-review ${number}`,
-    );
-  }
-
-  if (comments.length === 0) {
-    throw new Error(
-      `No \`||| COMMENT\` blocks found in ${draftRel}. Add comments or delete the draft.`,
-    );
-  }
-
-  console.log(
-    `Opening PR #${number} in tuicr with ${comments.length} drafted comment(s)...`,
-  );
-  await openPrReviewInTuicr(workspaceRoot, number, comments, `carl (${model})`);
-  console.log(
-    `tuicr closed. The drafted comments are still in ${draftRel}.\n` +
-      `Nothing was sent to GitHub unless you ran \`:submit\` in tuicr.`,
-  );
 }
 
 function cmdReset(workspaceRoot: string): void {
@@ -467,21 +281,18 @@ function usage(): void {
     `  ask [<file>]  Ask a question about the code; read-only session, answer written to .agent/notes/ask.md`,
   );
   console.error(
+    `  edit [<file>] Write the lines an editor places at a location; read-only session, reply written as-is to .agent/notes/edit.md`,
+  );
+  console.error(
     `  plan [<file>] Plan a change without making it; read-only session, plan written to .agent/notes/plan.md for \`carl code --plan\``,
   );
   console.error(
     `  review        Run reviewer once (cleanup/refactor your own local changes)`,
   );
   console.error(
-    `  feedback [<file>|--review] Assess review comments, apply the correct ones, and report how each was disposed of; validates like \`code\``,
+    "  serve         Run the editor workflow: JSON requests on stdin, replies on stdout (see nvim/)",
   );
   console.error("  reset         Clear .agent/");
-  console.error(
-    "  mentor        Read-only pairing chat: syntax questions only, no file edits, fixed to Haiku on Bedrock",
-  );
-  console.error(
-    `  pr-review <pr-number>  Draft review comments for a PR of the repo in the current directory, then open them in tuicr to review, edit, and submit (requires gh and tuicr)`,
-  );
   console.error(
     "  stats         Report cost, tokens, turns, and duration per skill from the event log",
   );
@@ -510,7 +321,7 @@ function usage(): void {
   );
   console.error("");
   console.error(
-    `  "validate": "<shell command>"   After \`carl code\` or \`carl feedback\`, run this to check the work; on failure, re-run the skill with the output`,
+    `  "validate": "<shell command>"   After \`carl code\`, run this to check the work; on failure, re-run the skill with the output`,
   );
   console.error(
     `  "maxRetries": <n>               Repair runs allowed after a failed validation (default: ${DEFAULT_MAX_RETRIES}, 0 to report only)`,
@@ -576,6 +387,11 @@ async function main(): Promise<void> {
       return;
     }
 
+    if (command === "serve") {
+      await serve(workspaceRoot);
+      return;
+    }
+
     const carlConfig = loadCarlConfig(workspaceRoot);
     switch (command) {
       case "code": {
@@ -600,34 +416,8 @@ async function main(): Promise<void> {
         );
         break;
       }
-      case "feedback": {
-        if (args.length > 2) {
-          console.error(
-            "Usage: carl [--model <model>] [--effort <level>] feedback [<feedback-file> | --review]",
-          );
-          process.exit(1);
-        }
-        const { model: resolvedModel, effort: resolvedEffort } =
-          resolveSkillArgs("feedback", model, effort, carlConfig);
-        await cmdValidatedPrompt(
-          workspaceRoot,
-          "feedback",
-          "# Paste the review feedback for Carl to assess",
-          resolvedModel,
-          resolvedEffort,
-          resolveValidation(carlConfig),
-          args[1] === "--review"
-            ? savedNotesPromptFile(
-                "feedback",
-                "--review",
-                "review",
-                workspaceRoot,
-              )
-            : args[1],
-        );
-        break;
-      }
       case "ask":
+      case "edit":
       case "plan": {
         if (args.length > 2) {
           console.error(
@@ -642,10 +432,12 @@ async function main(): Promise<void> {
         } else {
           await cmdReadOnlyPrompt(
             workspaceRoot,
-            "ask",
+            command,
             resolvedModel,
             resolvedEffort,
-            "# What do you want to ask Carl?",
+            command === "edit"
+              ? "# What should Carl write?"
+              : "# What do you want to ask Carl?",
             args[1],
           );
         }
@@ -660,24 +452,6 @@ async function main(): Promise<void> {
       case "reset":
         cmdReset(workspaceRoot);
         break;
-      case "mentor":
-        await runMentorRepl(workspaceRoot);
-        break;
-      case "pr-review": {
-        if (args.length !== 2) {
-          console.error("Usage: carl pr-review <pr-number>");
-          process.exit(1);
-        }
-        const { model: resolvedModel, effort: resolvedEffort } =
-          resolveSkillArgs("pr-review", model, effort, carlConfig);
-        await cmdPrReview(
-          workspaceRoot,
-          args[1],
-          resolvedModel,
-          resolvedEffort,
-        );
-        break;
-      }
       default:
         usage();
         process.exit(1);

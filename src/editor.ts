@@ -55,7 +55,7 @@ function getEditorCommand(): string {
  * Whether a terminal editor has a terminal to take over.
  *
  * A backgrounded, piped, or CI run has no tty, and `vi` handed a dead stdin does
- * not fail — it waits. A `carl feedback` run in a script sat on an invisible nvim
+ * not fail — it waits. A scripted `carl code` run sat on an invisible nvim
  * for twenty minutes before anyone noticed, so every editor call checks first.
  */
 function isInteractive(): boolean {

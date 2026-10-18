@@ -33,3 +33,7 @@ install: build
     @echo '#!/usr/bin/env bash' > {{home_dir}}/.local/bin/carl
     @echo 'exec node "'`pwd`'/dist/carl.mjs" "$@"' >> {{home_dir}}/.local/bin/carl
     @chmod +x {{home_dir}}/.local/bin/carl
+
+# Run the Lua specs for the nvim plugin
+test-lua:
+    nvim --headless -u NONE -l tests/run.lua

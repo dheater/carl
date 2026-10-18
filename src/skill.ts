@@ -35,7 +35,7 @@ export const EVENTS_LOG_FILE = "events.jsonl";
 
 /**
  * Identifies one `carl` process. A single invocation can run a skill more than
- * once (`carl pr-review` re-runs on validation failure), so `run_id` alone
+ * once (`carl code` re-runs on validation failure), so `run_id` alone
  * over-counts invocations.
  */
 const INVOCATION_ID = randomUUID();
@@ -116,7 +116,14 @@ type ValidationMeta = {
   stopped: ValidationStop;
 };
 
+/** One `just <recipe>` run started by hand from an editor; no model involved. */
+type TestMeta = {
+  exit_code: number | null;
+  output_chars: number;
+};
+
 type EventMeta =
+  | TestMeta
   | PromptMeta
   | SkillMeta
   | ToolCallMeta
@@ -127,7 +134,7 @@ type TimingEvent = {
   timestamp: string;
   run_id: string;
   invocation_id: string;
-  event: "prompt" | "skill" | "tool_call" | "validate" | "validation";
+  event: "prompt" | "skill" | "tool_call" | "validate" | "validation" | "test";
   subject: string;
   duration_ms: number;
   skill: string;
@@ -167,9 +174,9 @@ type CarlConfig = {
     code?: ModelSetting;
     ask?: ModelSetting;
     plan?: ModelSetting;
-    feedback?: ModelSetting;
+    edit?: ModelSetting;
+    explain?: ModelSetting;
     review?: ModelSetting;
-    "pr-review"?: ModelSetting;
   };
   /**
    * Shell command that decides whether `carl code` finished the job — typically
@@ -186,9 +193,9 @@ export const DEFAULT_MODELS: Record<string, string> = {
   code: "sonnet5.5",
   ask: "sonnet5.5",
   plan: "opus5.5",
-  feedback: "sonnet5.5",
+  edit: "sonnet5.5",
+  explain: "sonnet5.5",
   review: "sonnet5.5",
-  "pr-review": "sonnet5.5",
 };
 
 /**
@@ -210,7 +217,7 @@ export const DEFAULT_MAX_RETRIES = 2;
 const BASE_RULE_FILES = ["carl.md", "tools.md", "writing.md"] as const;
 
 /** Every other skill runs in a read-only sandbox. */
-const WRITABLE_SKILLS = new Set(["code", "feedback", "pr-review"]);
+const WRITABLE_SKILLS = new Set(["code"]);
 
 export function isReadOnlySkill(skill: string): boolean {
   return !WRITABLE_SKILLS.has(skill);
@@ -218,10 +225,9 @@ export function isReadOnlySkill(skill: string): boolean {
 
 /**
  * Skills whose output is a changed workspace, so a check command can tell
- * whether they succeeded. `pr-review` writes only a draft file, and the rest are
- * sandboxed read-only, so there is nothing for `validate` to prove about them.
+ * whether they succeeded. The rest are sandboxed read-only, so there is nothing for `validate` to prove about them.
  */
-const VALIDATED_SKILLS = new Set(["code", "feedback"]);
+const VALIDATED_SKILLS = new Set(["code"]);
 
 /** Rules for a session that writes code someone will have to live with. */
 const WRITING_RULES = [
@@ -231,14 +237,13 @@ const WRITING_RULES = [
 ] as const;
 
 /**
- * Rules a skill needs on top of the base. Only `code` and `feedback` write
- * code, so only they can produce an error message or leave a commit to make.
+ * Rules a skill needs on top of the base. Only `code` writes
+ * code, so only it can produce an error message or leave a commit to make.
  * The read-only sandbox stops every other skill from running a git command that
- * lands, and `pr-review`'s own skill file forbids git and gh.
+ * lands.
  */
 const SKILL_RULE_FILES: Record<string, readonly string[]> = {
   code: WRITING_RULES,
-  feedback: WRITING_RULES,
 };
 
 type GitStatusCounts = {
@@ -464,6 +469,25 @@ function emitEvent(
   });
 }
 
+/** Records a test run an editor started, under the same invocation as the rest. */
+export function recordTestRun(
+  workspaceRoot: string,
+  recipe: string,
+  durationMs: number,
+  meta: TestMeta,
+  model: string,
+  effort: EffortLevel,
+): void {
+  const ctx = buildRunContext(
+    workspaceRoot,
+    randomUUID(),
+    "test",
+    model,
+    effort,
+  );
+  emitEvent(ctx, "test", recipe, durationMs, meta);
+}
+
 /**
  * Milestone events use this; tool calls go through `emitEvent` directly.
  */
@@ -658,7 +682,7 @@ export function computeCost(usage: UsageSummary): number | null {
   return cost;
 }
 
-function buildUsageSummary(
+export function buildUsageSummary(
   usage: UsageSummary | undefined,
   durationMs: number,
 ): string {
@@ -698,11 +722,14 @@ function writeSkillOutput(
   usage: UsageSummary | undefined,
   durationMs: number,
 ): void {
-  if (skill === "pr-review") {
-    return;
-  }
   const outputPath = getSkillOutputPath(workspaceRoot, skill);
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  // The reply is the lines an editor places in a buffer, so a usage trailer
+  // would land in the human's code.
+  if (skill === "edit") {
+    fs.writeFileSync(outputPath, output, "utf-8");
+    return;
+  }
   const summary = buildUsageSummary(usage, durationMs);
   fs.writeFileSync(
     outputPath,
@@ -728,6 +755,9 @@ export interface RunSkillResult {
    * tell a repair from a session that only talked about one.
    */
   mutations: number;
+  /** The last attempt's usage, for a caller that reports cost. */
+  usage?: UsageSummary;
+  durationMs: number;
 }
 
 /**
@@ -751,9 +781,6 @@ function getSkillOutputRelativePath(
   workspaceRoot: string,
   skill: string,
 ): string | null {
-  if (skill === "pr-review") {
-    return null;
-  }
   const outputPath = getSkillOutputPath(workspaceRoot, skill);
   return path.relative(workspaceRoot, outputPath) || path.basename(outputPath);
 }
@@ -883,7 +910,11 @@ export async function runSkill(
   model: string,
   effort: EffortLevel,
   runner: AgentRunner,
-  options: { validateCommand?: string } = {},
+  options: {
+    validateCommand?: string;
+    /** Replaces the stderr progress line, for a caller that owns the terminal. */
+    onProgress?: (line: string) => void;
+  } = {},
 ): Promise<RunSkillResult> {
   const runId = randomUUID();
   const skillStartTime = Date.now();
@@ -934,6 +965,7 @@ export async function runSkill(
           effort,
           readOnly,
           onProgress: (line) => {
+            if (options.onProgress) return options.onProgress(line);
             process.stderr.write(
               `  [${formatDuration(Date.now() - promptStart)}] ${line}\n`,
             );
@@ -997,7 +1029,13 @@ export async function runSkill(
       ),
     );
 
-    return { response, runId, mutations };
+    return {
+      response,
+      runId,
+      mutations,
+      usage,
+      durationMs: Date.now() - skillStartTime,
+    };
   } catch (err) {
     logTimingDuration(
       ctx,

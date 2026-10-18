@@ -125,9 +125,7 @@ describe("buildSkillInstruction", () => {
   });
 
   test("names the configured validation command carl will run", () => {
-    // `feedback` earns the section for the same reason `code` does: it edits the
-    // workspace, so the check command is what decides whether it worked.
-    for (const skill of ["code", "feedback"]) {
+    for (const skill of ["code"]) {
       const instruction = buildSkillInstruction(
         skill,
         "/proj",
@@ -152,7 +150,7 @@ describe("buildSkillInstruction", () => {
     // A `carl plan` run that hit a denied write once reported "grant write
     // access" instead of a plan. The sandbox mode is a fact carl knows, so carl
     // states it rather than letting the session infer a misconfiguration.
-    for (const skill of ["ask", "plan", "review"]) {
+    for (const skill of ["ask", "plan", "review", "edit"]) {
       const instruction = buildSkillInstruction(skill, "/proj");
       expect(instruction).toContain("# Sandbox");
       expect(instruction).toContain("read-only");
@@ -162,15 +160,15 @@ describe("buildSkillInstruction", () => {
   });
 
   test("writable skills get no sandbox section", () => {
-    for (const skill of ["code", "feedback", "pr-review"]) {
+    for (const skill of ["code"]) {
       expect(buildSkillInstruction(skill, "/proj")).not.toContain("# Sandbox");
     }
   });
 
   test("read-only skills get no validation section", () => {
-    // Only `code` changes code; ask, plan and review are read-only and pr-review
-    // only writes a draft, so a validation command would be a lie in all four.
-    for (const skill of ["ask", "plan", "review", "pr-review"]) {
+    // Only `code` changes code; the rest are read-only, so a validation command
+    // would be a lie.
+    for (const skill of ["ask", "plan", "review", "edit"]) {
       const instruction = buildSkillInstruction(
         skill,
         "/proj",
@@ -228,7 +226,7 @@ describe("buildSkillPersona", () => {
     .map((f) => path.basename(f, ".md"));
 
   test("the writing skills carry the rules only a writing session can act on", () => {
-    for (const skill of ["code", "feedback"]) {
+    for (const skill of ["code"]) {
       const persona = buildSkillPersona(skill);
       expect(persona).toContain("# Git Policy");
       expect(persona).toContain("# Error Messages");
@@ -326,6 +324,25 @@ describe("runSkill", () => {
     }
   });
 
+  test("writes the edit reply with no usage trailer", async () => {
+    // An editor places these lines in a buffer, so anything carl appends would
+    // land in the human's code.
+    await runSkill(
+      workspaceRoot,
+      "edit",
+      "write a loop",
+      "test-model",
+      "medium",
+      new MockRunner("for i = 1, 3 do\n  print(i)\nend"),
+    );
+    expect(
+      fs.readFileSync(
+        path.join(workspaceRoot, ".agent/notes/edit.md"),
+        "utf-8",
+      ),
+    ).toBe("for i = 1, 3 do\n  print(i)\nend");
+  });
+
   test("warns once per unpriced model, not once per run", async () => {
     const usage = { source: "test", modelId: "unpriced-model-warn-once" };
     for (let i = 0; i < 2; i++) {
@@ -352,34 +369,6 @@ describe("runSkill", () => {
       "implement this",
       "test-model",
       "medium",
-      runner,
-    );
-
-    expect(runner.requests[0].readOnly).toBe(false);
-  });
-
-  test("runs the feedback skill writable, because applying a comment means editing", async () => {
-    const runner = new MockRunner();
-    await runSkill(
-      workspaceRoot,
-      "feedback",
-      "review says the guard is wrong",
-      "test-model",
-      "medium",
-      runner,
-    );
-
-    expect(runner.requests[0].readOnly).toBe(false);
-  });
-
-  test("runs the pr-review skill writable so it can edit the draft", async () => {
-    const runner = new MockRunner("draft updated");
-    await runSkill(
-      workspaceRoot,
-      "pr-review",
-      "review this",
-      "test-model",
-      "high",
       runner,
     );
 
@@ -639,10 +628,10 @@ describe("runSkill", () => {
       .map((l) => JSON.parse(l));
   }
 
-  test("emits skill and prompt events for pr-review", async () => {
+  test("emits skill and prompt events for ask", async () => {
     await runSkill(
       workspaceRoot,
-      "pr-review",
+      "ask",
       "review this",
       "test-model",
       "high",
@@ -699,7 +688,7 @@ describe("runSkill", () => {
     for (const prompt of ["first", "second"]) {
       await runSkill(
         workspaceRoot,
-        "pr-review",
+        "ask",
         prompt,
         "test-model",
         "high",

@@ -1,11 +1,3 @@
----
-type: agent_requested
-name: Code
-description: Default implementation session. Read the request, write tests, change code, name the checks.
-when_to_use: when implementing a user request
-version: 2.0.0
----
-
 # Code
 
 Read the request. Read the relevant code and tests before editing.

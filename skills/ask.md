@@ -1,11 +1,3 @@
----
-type: agent_requested
-name: Ask
-description: Answer a question about the codebase. Changes nothing.
-when_to_use: when the user wants an answer, not a change
-version: 2.0.0
----
-
 # Ask
 
 Answer the question. Change nothing. Fix nothing you find on the way.

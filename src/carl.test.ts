@@ -6,31 +6,6 @@ jest.mock("child_process", () => ({
   spawnSync: jest.fn(),
 }));
 
-const SAMPLE_DIFF = [
-  "diff --git a/src/f.ts b/src/f.ts",
-  "--- a/src/f.ts",
-  "+++ b/src/f.ts",
-  "@@ -1,2 +1,3 @@",
-  " line1",
-  "+added line",
-  " line2",
-].join("\n");
-
-jest.mock("./github", () => ({
-  checkGhCli: jest.fn(),
-  fetchPrMetadata: jest.fn().mockReturnValue({
-    number: 42,
-    headSha: "abc1234",
-    url: "https://github.com/owner/repo/pull/42",
-  }),
-  fetchPrDiff: jest.fn().mockReturnValue(SAMPLE_DIFF),
-}));
-
-jest.mock("./tuicr", () => ({
-  checkTuicrCli: jest.fn(),
-  openPrReviewInTuicr: jest.fn().mockResolvedValue(undefined),
-}));
-
 jest.mock("./git", () => ({
   getHeadSha: jest.fn().mockReturnValue("abc1234"),
   getGitStatus: jest.fn().mockReturnValue({
@@ -180,31 +155,6 @@ describe("carl CLI", () => {
       }
     });
 
-    test("passes the configured validation contract through to the skill", async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "carl-code-val-"));
-      const skill = require("./skill") as typeof import("./skill");
-      fs.writeFileSync(
-        path.join(configDir, "config.json"),
-        JSON.stringify({ validate: "npm test", maxRetries: 3 }),
-        "utf-8",
-      );
-
-      try {
-        await expectCliSuccess(["code", promptFile], tmpDir);
-        expect(skill.runSkillWithValidation).toHaveBeenCalledWith(
-          tmpDir,
-          "code",
-          "ship it",
-          skill.DEFAULT_MODELS.code,
-          "default",
-          expect.any(Object),
-          { command: "npm test", maxRetries: 3 },
-        );
-      } finally {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-      }
-    });
-
     test("exits non-zero and prints the failure when validation never passes", async () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "carl-code-fail-"));
       const skill = require("./skill") as typeof import("./skill");
@@ -345,6 +295,35 @@ describe("carl CLI", () => {
     });
   });
 
+  describe("edit", () => {
+    test("runs the edit skill without validating or opening the reply", async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "carl-edit-cli-"));
+      const skill = require("./skill") as typeof import("./skill");
+      const editor = require("./editor") as typeof import("./editor");
+      fs.writeFileSync(
+        path.join(configDir, "config.json"),
+        JSON.stringify({ validate: "npm test" }),
+        "utf-8",
+      );
+
+      try {
+        await expectCliSuccess(["edit", promptFile], tmpDir);
+        expect(skill.runSkill).toHaveBeenCalledWith(
+          tmpDir,
+          "edit",
+          "ship it",
+          skill.DEFAULT_MODELS.edit,
+          "default",
+          expect.any(Object),
+        );
+        expect(skill.runSkillWithValidation).not.toHaveBeenCalled();
+        expect(editor.openFileInEditor).not.toHaveBeenCalled();
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+  });
+
   describe("plan", () => {
     test("runs the plan skill and says how to implement the plan", async () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "carl-plan-cli-"));
@@ -463,305 +442,6 @@ describe("carl CLI", () => {
         exitSpy.mockRestore();
         errorSpy.mockRestore();
         fs.rmSync(tmpDir, { recursive: true, force: true });
-      }
-    });
-  });
-
-  describe("feedback", () => {
-    test("runs the feedback skill on a pasted review, and validates the result", async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "carl-feedback-"));
-      const skill = require("./skill") as typeof import("./skill");
-      fs.writeFileSync(
-        path.join(configDir, "config.json"),
-        JSON.stringify({ validate: "npm test", maxRetries: 3 }),
-        "utf-8",
-      );
-
-      try {
-        await expectCliSuccess(["feedback", promptFile], tmpDir);
-        // Applying a comment edits code, so the check command decides whether it
-        // worked — the same contract `carl code` gets.
-        expect(skill.runSkillWithValidation).toHaveBeenCalledWith(
-          tmpDir,
-          "feedback",
-          "ship it",
-          skill.DEFAULT_MODELS.feedback,
-          "default",
-          expect.any(Object),
-          { command: "npm test", maxRetries: 3 },
-        );
-      } finally {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-      }
-    });
-
-    test("--review assesses the saved review notes, edits included", async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "carl-fb-review-"));
-      const skill = require("./skill") as typeof import("./skill");
-      const reviewPath = path.join(tmpDir, ".agent/notes/review.md");
-      fs.mkdirSync(path.dirname(reviewPath), { recursive: true });
-      fs.writeFileSync(reviewPath, "1. src/a.ts:3 — delete this\n", "utf-8");
-
-      try {
-        await expectCliSuccess(["feedback", "--review"], tmpDir);
-        expect(skill.runSkillWithValidation).toHaveBeenCalledWith(
-          tmpDir,
-          "feedback",
-          "1. src/a.ts:3 — delete this",
-          skill.DEFAULT_MODELS.feedback,
-          "default",
-          expect.any(Object),
-          undefined,
-        );
-      } finally {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-      }
-    });
-
-    test("names the command that writes a review when there is none", async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "carl-fb-none-"));
-      const skill = require("./skill") as typeof import("./skill");
-      process.argv = ["node", "carl", "feedback", "--review"];
-      const cwdSpy = jest.spyOn(process, "cwd").mockReturnValue(tmpDir);
-      const exitSpy = jest
-        .spyOn(process, "exit")
-        .mockImplementation((() => undefined) as never);
-      const errorSpy = jest
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-
-      try {
-        await runLoadedCli();
-        expect(skill.runSkillWithValidation).not.toHaveBeenCalled();
-        expect(exitSpy).toHaveBeenCalledWith(1);
-        const printed = errorSpy.mock.calls.map((c) => String(c[0])).join("\n");
-        expect(printed).toContain(".agent/notes/review.md");
-        expect(printed).toContain("carl review");
-      } finally {
-        cwdSpy.mockRestore();
-        exitSpy.mockRestore();
-        errorSpy.mockRestore();
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-      }
-    });
-  });
-
-  describe("pr-review", () => {
-    function appendComments(draftPath: string, blocks: string[]): void {
-      const existing = fs.readFileSync(draftPath, "utf-8");
-      const sep = existing.endsWith("\n") ? "" : "\n";
-      fs.writeFileSync(
-        draftPath,
-        existing + sep + blocks.join("\n") + "\n",
-        "utf-8",
-      );
-    }
-
-    function writeValidComment(draftPath: string): void {
-      appendComments(draftPath, [
-        "||| COMMENT inline src/f.ts:2",
-        "Caller sees undefined here because the function never returns.",
-        "||| END",
-      ]);
-    }
-
-    test("seeds .agent/notes/pr-review.md with PR identity, invokes pr-review, and opens the comments in tuicr", async () => {
-      const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), "carl-pr-rev-seed-"));
-      const skill = require("./skill") as typeof import("./skill");
-      const draftPath = path.join(tmpWs, ".agent/notes", "pr-review.md");
-
-      (skill.runSkill as jest.MockedFunction<any>).mockImplementationOnce(
-        async () => {
-          writeValidComment(draftPath);
-          return { response: "done" };
-        },
-      );
-
-      const tuicr = require("./tuicr") as typeof import("./tuicr");
-
-      process.argv = ["node", "carl", "pr-review", "42"];
-      const cwdSpy = jest.spyOn(process, "cwd").mockReturnValue(tmpWs);
-      const exitSpy = jest
-        .spyOn(process, "exit")
-        .mockImplementation((() => undefined) as never);
-      const errorSpy = jest
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      const logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
-
-      try {
-        await runLoadedCli();
-        expect(exitSpy).not.toHaveBeenCalled();
-        expect(skill.runSkill).toHaveBeenCalledWith(
-          tmpWs,
-          "pr-review",
-          expect.stringContaining("||| COMMENT"),
-          skill.DEFAULT_MODELS["pr-review"],
-          "default",
-          expect.any(Object),
-        );
-        const draft = fs.readFileSync(draftPath, "utf-8");
-        expect(draft).toContain("## PR Diff");
-        expect(draft).toContain("## Review comments");
-        expect(draft).toContain("+added line");
-        expect(draft).toContain("PR: https://github.com/owner/repo/pull/42");
-        expect(tuicr.openPrReviewInTuicr).toHaveBeenCalledWith(
-          tmpWs,
-          42,
-          expect.arrayContaining([
-            expect.objectContaining({
-              type: "inline",
-              path: "src/f.ts",
-              line: 2,
-            }),
-          ]),
-          `carl (${skill.DEFAULT_MODELS["pr-review"]})`,
-        );
-      } finally {
-        cwdSpy.mockRestore();
-        exitSpy.mockRestore();
-        errorSpy.mockRestore();
-        logSpy.mockRestore();
-        fs.rmSync(tmpWs, { recursive: true, force: true });
-      }
-    });
-
-    test("reruns the skill once when scope errors are found, then opens tuicr", async () => {
-      const tmpWs = fs.mkdtempSync(
-        path.join(os.tmpdir(), "carl-pr-rev-rerun-"),
-      );
-      const skill = require("./skill") as typeof import("./skill");
-      const draftPath = path.join(tmpWs, ".agent/notes", "pr-review.md");
-
-      (skill.runSkill as jest.MockedFunction<any>)
-        .mockImplementationOnce(async () => {
-          appendComments(draftPath, [
-            "||| COMMENT inline src/f.ts:999",
-            "Out of scope.",
-            "||| END",
-          ]);
-          return { response: "done" };
-        })
-        .mockImplementationOnce(async () => {
-          fs.writeFileSync(
-            draftPath,
-            [
-              "## Review comments",
-              "",
-              "||| COMMENT inline src/f.ts:2",
-              "Valid rationale.",
-              "||| END",
-            ].join("\n"),
-            "utf-8",
-          );
-          return { response: "done" };
-        });
-
-      process.argv = ["node", "carl", "pr-review", "42"];
-      const cwdSpy = jest.spyOn(process, "cwd").mockReturnValue(tmpWs);
-      const exitSpy = jest
-        .spyOn(process, "exit")
-        .mockImplementation((() => undefined) as never);
-      const errorSpy = jest
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      const logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
-
-      try {
-        await runLoadedCli();
-        expect(exitSpy).not.toHaveBeenCalled();
-      } finally {
-        cwdSpy.mockRestore();
-        exitSpy.mockRestore();
-        errorSpy.mockRestore();
-        logSpy.mockRestore();
-        fs.rmSync(tmpWs, { recursive: true, force: true });
-      }
-    });
-
-    test("fails hard when scope errors remain after a rerun", async () => {
-      const tmpWs = fs.mkdtempSync(
-        path.join(os.tmpdir(), "carl-pr-rev-hardfail-"),
-      );
-      const skill = require("./skill") as typeof import("./skill");
-      const draftPath = path.join(tmpWs, ".agent/notes", "pr-review.md");
-
-      const writeBad = () => {
-        appendComments(draftPath, [
-          "||| COMMENT inline src/f.ts:999",
-          "Out of scope.",
-          "||| END",
-        ]);
-      };
-      (skill.runSkill as jest.MockedFunction<any>)
-        .mockImplementationOnce(async () => {
-          writeBad();
-          return { response: "done" };
-        })
-        .mockImplementationOnce(async () => {
-          writeBad();
-          return { response: "done" };
-        });
-
-      process.argv = ["node", "carl", "pr-review", "42"];
-      const cwdSpy = jest.spyOn(process, "cwd").mockReturnValue(tmpWs);
-      const exitSpy = jest
-        .spyOn(process, "exit")
-        .mockImplementation((() => undefined) as never);
-      const errorSpy = jest
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      const logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
-
-      try {
-        await runLoadedCli();
-        expect(exitSpy).toHaveBeenCalledWith(1);
-        expect(errorSpy).toHaveBeenCalledWith(
-          expect.stringContaining("Invalid review comments remain"),
-        );
-      } finally {
-        cwdSpy.mockRestore();
-        exitSpy.mockRestore();
-        errorSpy.mockRestore();
-        logSpy.mockRestore();
-        fs.rmSync(tmpWs, { recursive: true, force: true });
-      }
-    });
-
-    test("rejects the old PR-URL form with the number-based usage", async () => {
-      const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), "carl-pr-rev-url-"));
-      const skill = require("./skill") as typeof import("./skill");
-      const tuicr = require("./tuicr") as typeof import("./tuicr");
-
-      process.argv = [
-        "node",
-        "carl",
-        "pr-review",
-        "https://github.com/owner/repo/pull/42",
-      ];
-      const cwdSpy = jest.spyOn(process, "cwd").mockReturnValue(tmpWs);
-      const exitSpy = jest
-        .spyOn(process, "exit")
-        .mockImplementation((() => undefined) as never);
-      const errorSpy = jest
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      const logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
-
-      try {
-        await runLoadedCli();
-        expect(exitSpy).toHaveBeenCalledWith(1);
-        expect(errorSpy).toHaveBeenCalledWith(
-          expect.stringContaining("carl pr-review <pr-number>"),
-        );
-        expect(skill.runSkill).not.toHaveBeenCalled();
-        expect(tuicr.openPrReviewInTuicr).not.toHaveBeenCalled();
-      } finally {
-        cwdSpy.mockRestore();
-        exitSpy.mockRestore();
-        errorSpy.mockRestore();
-        logSpy.mockRestore();
-        fs.rmSync(tmpWs, { recursive: true, force: true });
       }
     });
   });

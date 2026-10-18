@@ -167,7 +167,7 @@ describe("summarizeSkill", () => {
   });
 
   test("reports null cost when nothing in the set was priced", () => {
-    const summary = summarizeSkill("pr-review", [row({ cost_usd: null })]);
+    const summary = summarizeSkill("ask", [row({ cost_usd: null })]);
     expect(summary.costUsd).toBeNull();
     expect(summary.costPerRun).toBeNull();
   });

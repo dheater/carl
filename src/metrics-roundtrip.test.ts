@@ -168,10 +168,10 @@ test("workspace, branch, sha, and effort survive the round trip", async () => {
   }
 });
 
-test("a pr-review run reaches the report with a cost", async () => {
+test("an ask run reaches the report with a cost", async () => {
   await runSkill(
     workspaceRoot,
-    "pr-review",
+    "ask",
     "review this PR",
     "sonnet4.6",
     "high",
@@ -179,7 +179,7 @@ test("a pr-review run reaches the report with a cost", async () => {
   );
 
   const { report: r } = report();
-  expect(r.skills.map((s) => s.skill)).toEqual(["pr-review"]);
+  expect(r.skills.map((s) => s.skill)).toEqual(["ask"]);
   expect(r.skills[0].costUsd).toBeGreaterThan(0);
   expect(r.unpricedRuns).toBe(0);
 });
@@ -215,7 +215,7 @@ test("two runs in one process are two runs but one invocation", async () => {
   for (const prompt of ["first", "second"]) {
     await runSkill(
       workspaceRoot,
-      "pr-review",
+      "ask",
       prompt,
       "sonnet4.6",
       "high",
