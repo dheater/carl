@@ -7,16 +7,19 @@ build:
 # Format the code
 format:
     npx prettier --write "src/**/*.ts"
-
+    stylua lua tests
 
 # Lint the code (type-check + formatting check, no extra dependencies)
 lint:
-	npx tsc --noEmit
-	npx prettier --check "src/**/*.ts"
+    npx tsc --noEmit
+    npx prettier --check "src/**/*.ts"
+    stylua --check lua tests
+    selene lua tests
 
 # Run tests
 test:
     npm test
+    nvim --headless -u NONE -l tests/run.lua
 
 # Run carl with arguments
 run *args:

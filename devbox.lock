@@ -77,6 +77,56 @@
       "last_modified": "2026-01-02T14:39:32Z",
       "resolved": "github:NixOS/nixpkgs/16c7794d0a28b5a37904d55bcca36003b9109aaa?lastModified=1767364772&narHash=sha256-fFUnEYMla8b7UKjijLnMe%2BoVFOz6HjijGGNS1l7dYaQ%3D"
     },
+    "jujutsu@latest": {
+      "last_modified": "2026-10-16T02:15:57Z",
+      "resolved": "github:NixOS/nixpkgs/f20cd90e28fe0403873f473b29e42662cd86e8c4#jujutsu",
+      "source": "devbox-search",
+      "version": "0.46.0",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/a91p6whaqdvlrl7k9h1sn4v75bqsapyd-jujutsu-0.46.0",
+              "default": true
+            },
+            {
+              "name": "doc",
+              "path": "/nix/store/rdff10s8z03xx2g1h3vnahjrr4iwprhw-jujutsu-0.46.0-doc"
+            }
+          ],
+          "store_path": "/nix/store/a91p6whaqdvlrl7k9h1sn4v75bqsapyd-jujutsu-0.46.0"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/b7fpd4cr1ivv15nspvip72k56c8w8lj6-jujutsu-0.46.0",
+              "default": true
+            },
+            {
+              "name": "doc",
+              "path": "/nix/store/hz89flf8840k4bs18dgb51nydydjczf6-jujutsu-0.46.0-doc"
+            }
+          ],
+          "store_path": "/nix/store/b7fpd4cr1ivv15nspvip72k56c8w8lj6-jujutsu-0.46.0"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/rhjii80c8fxmjzjil329d9mxwn4gsgzz-jujutsu-0.46.0",
+              "default": true
+            },
+            {
+              "name": "doc",
+              "path": "/nix/store/mahq16f6zjfp4716ilpipr3basp52r3g-jujutsu-0.46.0-doc"
+            }
+          ],
+          "store_path": "/nix/store/rhjii80c8fxmjzjil329d9mxwn4gsgzz-jujutsu-0.46.0"
+        }
+      }
+    },
     "just@latest": {
       "last_modified": "2026-04-06T08:39:25Z",
       "resolved": "github:NixOS/nixpkgs/83e29f2b8791f6dec20804382fcd9a666d744c07#just",
@@ -255,6 +305,92 @@
             }
           ],
           "store_path": "/nix/store/w6w19mg4gh04v23v6igrkwgpxvpffvp4-prettier-3.8.3"
+        }
+      }
+    },
+    "selene@latest": {
+      "last_modified": "2026-10-16T02:15:57Z",
+      "resolved": "github:NixOS/nixpkgs/f20cd90e28fe0403873f473b29e42662cd86e8c4#selene",
+      "source": "devbox-search",
+      "version": "0.32.0",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/3gs2ywv6qqjl1dkcd8a4shsx4rg5s7xn-selene-0.32.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/3gs2ywv6qqjl1dkcd8a4shsx4rg5s7xn-selene-0.32.0"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/f27584n5j1d4w9rsn56msdyd1i1i150p-selene-0.32.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/f27584n5j1d4w9rsn56msdyd1i1i150p-selene-0.32.0"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/hq2d2pc2m0lnzdi4qlvsim3kx8r0pb35-selene-0.32.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/hq2d2pc2m0lnzdi4qlvsim3kx8r0pb35-selene-0.32.0"
+        }
+      }
+    },
+    "stylua@latest": {
+      "last_modified": "2026-10-16T02:15:57Z",
+      "resolved": "github:NixOS/nixpkgs/f20cd90e28fe0403873f473b29e42662cd86e8c4#stylua",
+      "source": "devbox-search",
+      "version": "2.5.2",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/d89xrl0yla2ld5nzxbcdc0npavy2x9xs-stylua-2.5.2",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/d89xrl0yla2ld5nzxbcdc0npavy2x9xs-stylua-2.5.2"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/xsyah3xv0nh1bvs362q5zqpknpz7p0iy-stylua-2.5.2",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/xsyah3xv0nh1bvs362q5zqpknpz7p0iy-stylua-2.5.2"
+        },
+        "x86_64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/0xbr4l6lvpcqcvs8rcm2ww1wwl1izbp3-stylua-2.5.2",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/0xbr4l6lvpcqcvs8rcm2ww1wwl1izbp3-stylua-2.5.2"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/gsg4drf4f41pwgsnay0l44fq1lybx4k5-stylua-2.5.2",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/gsg4drf4f41pwgsnay0l44fq1lybx4k5-stylua-2.5.2"
         }
       }
     },

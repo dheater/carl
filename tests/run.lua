@@ -6,6 +6,11 @@ local passed, failed = 0, 0
 for _, path in ipairs(files) do
   local file = vim.fn.fnamemodify(path, ":t")
   local ok, spec = pcall(dofile, path)
+  if ok and type(spec) ~= "table" then
+    ok, spec =
+      false,
+      ("spec returned %s, expected a table of tests. Add `return { name = function() ... end }`."):format(type(spec))
+  end
   if not ok then
     failed = failed + 1
     io.write("FAIL ", file, " (load)\n  ", tostring(spec), "\n")

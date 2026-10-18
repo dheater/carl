@@ -1,5 +1,4 @@
--- The floats and commands. Needs a real nvim; `rpc` and `here` carry the logic
--- the specs cover.
+local models = require("carl.models")
 local rpc = require("carl.rpc")
 local here = require("carl.here")
 
@@ -141,7 +140,8 @@ local function mark_location(buf, range)
   local id
   local path = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":.")
   if range.first then
-    id = vim.api.nvim_buf_set_extmark(buf, ns, range.first - 1, 0, { end_row = range.last, end_col = 0, strict = false })
+    id =
+      vim.api.nvim_buf_set_extmark(buf, ns, range.first - 1, 0, { end_row = range.last, end_col = 0, strict = false })
   else
     id = vim.api.nvim_buf_set_extmark(buf, ns, range.line - 1, 0, {})
   end
@@ -219,9 +219,14 @@ local function send()
     if text == "" then
       return notify("nothing to send", vim.log.levels.WARN)
     end
-    client:request(skill, { text = text, useTest = d.use_test }, { on_progress = on_progress }, done(function(res)
-      show_response(res.text, TITLES[skill])
-    end))
+    client:request(
+      skill,
+      { text = text, useTest = d.use_test },
+      { on_progress = on_progress },
+      done(function(res)
+        show_response(res.text, TITLES[skill])
+      end)
+    )
   else
     if skill == "edit" and text == "" then
       return notify("edit needs an instruction", vim.log.levels.WARN)
@@ -231,25 +236,30 @@ local function send()
       return notify(lines, vim.log.levels.WARN)
     end
     local loc = d.loc
-    client:request(skill, {
-      text = text,
-      path = loc.path,
-      range = { first = range.first, last = range.last, line = range.line },
-      lines = lines,
-    }, { on_progress = on_progress }, done(function(res)
-      if skill == "explain" then
-        return show_response(res.text, "Explain")
-      end
-      if res.edit.kind == "refuse" then
-        return vim.notify("edit refused: " .. res.edit.reason, vim.log.levels.WARN, { title = "carl" })
-      end
-      local ok, err = here.apply_edit(loc.buf, range, res.edit.lines)
-      if ok then
-        vim.notify("edit applied (u to undo)", vim.log.levels.INFO, { title = "carl" })
-      else
-        vim.notify(err, vim.log.levels.WARN, { title = "carl" })
-      end
-    end))
+    client:request(
+      skill,
+      {
+        text = text,
+        path = loc.path,
+        range = { first = range.first, last = range.last, line = range.line },
+        lines = lines,
+      },
+      { on_progress = on_progress },
+      done(function(res)
+        if skill == "explain" then
+          return show_response(res.text, "Explain")
+        end
+        if res.edit.kind == "refuse" then
+          return vim.notify("edit refused: " .. res.edit.reason, vim.log.levels.WARN, { title = "carl" })
+        end
+        local ok, err = here.apply_edit(loc.buf, range, res.edit.lines)
+        if ok then
+          vim.notify("edit applied (u to undo)", vim.log.levels.INFO, { title = "carl" })
+        else
+          vim.notify(err, vim.log.levels.WARN, { title = "carl" })
+        end
+      end)
+    )
   end
   discard()
 end
@@ -375,7 +385,11 @@ function M.setup_commands()
           return vim.notify("test failed to run: " .. err, vim.log.levels.ERROR, { title = "carl" })
         end
         state.last_test = res
-        local header = ("just %s: %s (%.1fs)\n\n"):format(res.recipe, res.exitCode == 0 and "pass" or "fail", res.durationMs / 1000)
+        local header = ("just %s: %s (%.1fs)\n\n"):format(
+          res.recipe,
+          res.exitCode == 0 and "pass" or "fail",
+          res.durationMs / 1000
+        )
         if res.exitCode == 0 then
           set_response(header .. res.output)
           vim.notify(header:gsub("\n", ""), vim.log.levels.INFO, { title = "carl" })
@@ -398,7 +412,10 @@ function M.setup_commands()
     -- The server attaches the output and the diff when it sends.
     open_prompt("ask", {
       use_test = true,
-      text = ("Why did `just %s` %s?"):format(state.last_test.recipe, state.last_test.exitCode == 0 and "pass" or "fail"),
+      text = ("Why did `just %s` %s?"):format(
+        state.last_test.recipe,
+        state.last_test.exitCode == 0 and "pass" or "fail"
+      ),
     })
   end)
 
@@ -416,15 +433,36 @@ function M.setup_commands()
   end)
 
   cmd("CarlModel", function(c)
+    if not models.is_model_alias(c.args) then
+      return notify(("unknown model: %s"):format(c.args), vim.log.levels.ERROR)
+    end
+
     ensure_client():request("set_model", { alias = c.args }, nil, function(err, res)
       notify(err or ("model: " .. res.model), err and vim.log.levels.ERROR or nil)
     end)
-  end, { nargs = 1, complete = function() return { "sonnet5.5", "haiku5.5", "opus5.5" } end })
+  end, {
+    nargs = 1,
+    complete = function()
+      local aliases = vim.tbl_keys(models.BEDROCK_MODEL_IDS)
+      table.sort(aliases)
+      return aliases
+    end,
+  })
+
   cmd("CarlEffort", function(c)
+    if not models.is_effort_level(c.args) then
+      return notify(("unknown effort: %s"):format(c.args), vim.log.levels.ERROR)
+    end
+
     ensure_client():request("set_effort", { level = c.args }, nil, function(err, res)
       notify(err or ("effort: " .. res.effort), err and vim.log.levels.ERROR or nil)
     end)
-  end, { nargs = 1, complete = function() return { "default", "low", "medium", "high", "xhigh", "max" } end })
+  end, {
+    nargs = 1,
+    complete = function()
+      return models.EFFORT_LEVELS
+    end,
+  })
   cmd("CarlStop", function()
     if state.client then
       state.client:stop()

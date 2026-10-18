@@ -3,8 +3,11 @@
   "packages": [
     "just@latest",
     "git@latest",
+    "jujutsu@latest",
     "prettier@latest",
     "nodejs@latest",
-    "typescript-language-server@latest"
+    "typescript-language-server@latest",
+    "stylua@latest",
+    "selene@latest"
   ]
 }

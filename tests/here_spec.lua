@@ -29,7 +29,7 @@ return {
     local t = tick(buf)
     vim.api.nvim_buf_set_lines(buf, 0, 1, false, { "typed" })
     local ok, err = here.apply_edit(buf, { line = 1, tick = t }, { "X" })
-    assert(ok == nil and err:find("edit discarded"))
+    assert(ok == nil and err:find("edit discarded"), "expected the edit to be discarded")
     assert(vim.deep_equal(vim.api.nvim_buf_get_lines(buf, 0, -1, false), { "typed" }))
   end,
 
