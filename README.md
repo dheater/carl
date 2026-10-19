@@ -92,14 +92,11 @@ on your `PATH`, or set `vim.g.carl_cmd = { "node", "/path/dist/carl.mjs", "serve
 | `:CarlReview` | Reviews the working-copy diff. |
 | `:CarlAsk` | Asks a question. |
 | `:CarlExplain [question]` | Explains the cursor line or the visual selection. |
-| `:CarlEdit {instruction}` | Replaces the selection, or inserts below the cursor line. `u` undoes it. |
 | `:CarlToggle` | Hides whichever float is showing, or shows the draft, or the last reply. |
 | `:CarlModel`, `:CarlEffort`, `:CarlStop` | Session settings; stop the server. |
 
 `:w` or `:wq` in the prompt sends it; `:q` discards the draft; `:CarlToggle`
-hides it and keeps it. `:CarlEdit` is the only command that changes your code,
-and it discards a reply if the buffer changed while it ran. Replies are appended
-to `.agent/carl/transcript.md`. Specs: `just test-lua`.
+hides it and keeps it. Replies are appended to `.agent/carl/transcript.md`. Specs: `just test-lua`.
 
 ## Configuration
 

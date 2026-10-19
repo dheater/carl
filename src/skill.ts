@@ -174,7 +174,6 @@ type CarlConfig = {
     code?: ModelSetting;
     ask?: ModelSetting;
     plan?: ModelSetting;
-    edit?: ModelSetting;
     explain?: ModelSetting;
     review?: ModelSetting;
   };
@@ -193,7 +192,6 @@ export const DEFAULT_MODELS: Record<string, string> = {
   code: "sonnet5.5",
   ask: "sonnet5.5",
   plan: "opus5.5",
-  edit: "sonnet5.5",
   explain: "sonnet5.5",
   review: "sonnet5.5",
 };
@@ -724,12 +722,6 @@ function writeSkillOutput(
 ): void {
   const outputPath = getSkillOutputPath(workspaceRoot, skill);
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  // The reply is the lines an editor places in a buffer, so a usage trailer
-  // would land in the human's code.
-  if (skill === "edit") {
-    fs.writeFileSync(outputPath, output, "utf-8");
-    return;
-  }
   const summary = buildUsageSummary(usage, durationMs);
   fs.writeFileSync(
     outputPath,

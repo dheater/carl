@@ -295,35 +295,6 @@ describe("carl CLI", () => {
     });
   });
 
-  describe("edit", () => {
-    test("runs the edit skill without validating or opening the reply", async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "carl-edit-cli-"));
-      const skill = require("./skill") as typeof import("./skill");
-      const editor = require("./editor") as typeof import("./editor");
-      fs.writeFileSync(
-        path.join(configDir, "config.json"),
-        JSON.stringify({ validate: "npm test" }),
-        "utf-8",
-      );
-
-      try {
-        await expectCliSuccess(["edit", promptFile], tmpDir);
-        expect(skill.runSkill).toHaveBeenCalledWith(
-          tmpDir,
-          "edit",
-          "ship it",
-          skill.DEFAULT_MODELS.edit,
-          "default",
-          expect.any(Object),
-        );
-        expect(skill.runSkillWithValidation).not.toHaveBeenCalled();
-        expect(editor.openFileInEditor).not.toHaveBeenCalled();
-      } finally {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-      }
-    });
-  });
-
   describe("plan", () => {
     test("runs the plan skill and says how to implement the plan", async () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "carl-plan-cli-"));

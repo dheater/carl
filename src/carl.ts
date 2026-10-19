@@ -63,7 +63,7 @@ function collectCommandPrompt(
  */
 async function cmdReadOnlyPrompt(
   workspaceRoot: string,
-  skill: "ask" | "plan" | "edit",
+  skill: "ask" | "plan",
   model: string,
   effort: EffortLevel,
   header: string,
@@ -83,9 +83,8 @@ async function cmdReadOnlyPrompt(
     effort,
     await createRunner(skill, model),
   );
-  // An editor integration reads the reply from the notes file itself.
   const outputPath = getSkillOutputPath(workspaceRoot, skill);
-  if (skill !== "edit" && fs.existsSync(outputPath)) {
+  if (fs.existsSync(outputPath)) {
     openFileInEditor(outputPath);
   }
   return true;
@@ -281,9 +280,6 @@ function usage(): void {
     `  ask [<file>]  Ask a question about the code; read-only session, answer written to .agent/notes/ask.md`,
   );
   console.error(
-    `  edit [<file>] Write the lines an editor places at a location; read-only session, reply written as-is to .agent/notes/edit.md`,
-  );
-  console.error(
     `  plan [<file>] Plan a change without making it; read-only session, plan written to .agent/notes/plan.md for \`carl code --plan\``,
   );
   console.error(
@@ -417,7 +413,6 @@ async function main(): Promise<void> {
         break;
       }
       case "ask":
-      case "edit":
       case "plan": {
         if (args.length > 2) {
           console.error(
@@ -435,9 +430,7 @@ async function main(): Promise<void> {
             command,
             resolvedModel,
             resolvedEffort,
-            command === "edit"
-              ? "# What should Carl write?"
-              : "# What do you want to ask Carl?",
+            "# What do you want to ask Carl?",
             args[1],
           );
         }

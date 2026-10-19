@@ -60,35 +60,15 @@ describe("serve", () => {
     expect(calls[0].prompt).toContain("the diff");
   });
 
-  it("edit returns parsed lines and refusals", async () => {
-    const params = {
-      path: "a.ts",
-      range: { first: 1, last: 1 },
-      lines: ["x"],
-      text: "rename",
-    };
-    const ok = setup("y\nz\n");
-    expect(
-      ((await ok.server.handle("edit", params, noop)) as any).edit,
-    ).toEqual({ kind: "lines", lines: ["y", "z"] });
-    expect(ok.calls[0].prompt).toContain("Location: a.ts:1-1");
-
-    const no = setup("REFUSE: needs an import");
-    expect(
-      ((await no.server.handle("edit", params, noop)) as any).edit,
-    ).toEqual({ kind: "refuse", reason: "needs an import" });
-  });
-
-  it("edit without an instruction fails before a request", async () => {
+  it("explain sends the location", async () => {
     const { server, calls } = setup();
-    await expect(
-      server.handle(
-        "edit",
-        { path: "a", range: { line: 1 }, lines: [], text: " " },
-        noop,
-      ),
-    ).rejects.toThrow("edit needs an instruction");
-    expect(calls).toHaveLength(0);
+    await server.handle(
+      "explain",
+      { path: "a.ts", range: { first: 1, last: 1 }, lines: ["x"], text: "" },
+      noop,
+    );
+    expect(calls[0].skill).toBe("explain");
+    expect(calls[0].prompt).toContain("Location: a.ts:1-1");
   });
 
   it("set_model rejects unknown aliases and applies known ones", async () => {

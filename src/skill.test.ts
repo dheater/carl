@@ -150,7 +150,7 @@ describe("buildSkillInstruction", () => {
     // A `carl plan` run that hit a denied write once reported "grant write
     // access" instead of a plan. The sandbox mode is a fact carl knows, so carl
     // states it rather than letting the session infer a misconfiguration.
-    for (const skill of ["ask", "plan", "review", "edit"]) {
+    for (const skill of ["ask", "plan", "review"]) {
       const instruction = buildSkillInstruction(skill, "/proj");
       expect(instruction).toContain("# Sandbox");
       expect(instruction).toContain("read-only");
@@ -168,7 +168,7 @@ describe("buildSkillInstruction", () => {
   test("read-only skills get no validation section", () => {
     // Only `code` changes code; the rest are read-only, so a validation command
     // would be a lie.
-    for (const skill of ["ask", "plan", "review", "edit"]) {
+    for (const skill of ["ask", "plan", "review"]) {
       const instruction = buildSkillInstruction(
         skill,
         "/proj",
@@ -322,25 +322,6 @@ describe("runSkill", () => {
         `# ${skill} output`,
       );
     }
-  });
-
-  test("writes the edit reply with no usage trailer", async () => {
-    // An editor places these lines in a buffer, so anything carl appends would
-    // land in the human's code.
-    await runSkill(
-      workspaceRoot,
-      "edit",
-      "write a loop",
-      "test-model",
-      "medium",
-      new MockRunner("for i = 1, 3 do\n  print(i)\nend"),
-    );
-    expect(
-      fs.readFileSync(
-        path.join(workspaceRoot, ".agent/notes/edit.md"),
-        "utf-8",
-      ),
-    ).toBe("for i = 1, 3 do\n  print(i)\nend");
   });
 
   test("warns once per unpriced model, not once per run", async () => {

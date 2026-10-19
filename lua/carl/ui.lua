@@ -1,6 +1,5 @@
 local models = require("carl.models")
 local rpc = require("carl.rpc")
-local here = require("carl.here")
 
 local M = {}
 
@@ -10,7 +9,6 @@ local TITLES = {
   plan = "Plan",
   review = "Review",
   explain = "Explain",
-  edit = "Edit",
 }
 
 local state = {
@@ -104,6 +102,32 @@ local function show_response(text, title)
   open(state.response, title or "Response")
 end
 
+-- Opens the response float to collect progress lines until the result replaces them.
+local function start_progress(title)
+  set_response("Waiting for the model...")
+  hide(state.prompt)
+  open(state.response, title .. " (running)")
+end
+
+local function on_progress(line)
+  vim.schedule(function()
+    local r = state.response
+    local buf = response_buf()
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, -1, -1, false, vim.split(line, "\n", { plain = true }))
+    vim.bo[buf].modifiable = false
+    if shown(r) then
+      vim.api.nvim_win_set_cursor(r.win, { vim.api.nvim_buf_line_count(buf), 0 })
+    end
+  end)
+end
+
+-- Shows the full error in the response float and a one-line notice.
+local function fail(skill, err)
+  show_response(err, "Error")
+  vim.notify(skill .. " failed (details in the response float)", vim.log.levels.ERROR, { title = "carl" })
+end
+
 -- Prompt float --------------------------------------------------------------
 
 local function prompt_title()
@@ -129,10 +153,6 @@ local function discard()
   if state.prompt.buf and vim.api.nvim_buf_is_valid(state.prompt.buf) then
     set_prompt_text("")
   end
-end
-
-local function on_progress(line)
-  notify(line)
 end
 
 -- Records the source buffer's location as an extmark that follows edits.
@@ -181,7 +201,6 @@ local function resolve_location(loc)
     local count = vim.api.nvim_buf_line_count(loc.buf)
     lines = vim.api.nvim_buf_get_lines(loc.buf, math.max(0, range.line - 6), math.min(count, range.line + 5), false)
   end
-  range.tick = vim.api.nvim_buf_get_changedtick(loc.buf)
   return range, lines
 end
 
@@ -200,7 +219,7 @@ local function send()
         state.draft = d
         set_prompt_text(text)
       end
-      vim.notify(("%s failed: %s"):format(skill, err), vim.log.levels.ERROR, { title = "carl" })
+      fail(skill, err)
     end)
   end
   local function done(cb)
@@ -219,6 +238,7 @@ local function send()
     if text == "" then
       return notify("nothing to send", vim.log.levels.WARN)
     end
+    start_progress(TITLES[skill])
     client:request(
       skill,
       { text = text, useTest = d.use_test },
@@ -228,14 +248,12 @@ local function send()
       end)
     )
   else
-    if skill == "edit" and text == "" then
-      return notify("edit needs an instruction", vim.log.levels.WARN)
-    end
     local range, lines = resolve_location(d.loc)
     if not range then
       return notify(lines, vim.log.levels.WARN)
     end
     local loc = d.loc
+    start_progress(TITLES[skill])
     client:request(
       skill,
       {
@@ -246,18 +264,7 @@ local function send()
       },
       { on_progress = on_progress },
       done(function(res)
-        if skill == "explain" then
-          return show_response(res.text, "Explain")
-        end
-        if res.edit.kind == "refuse" then
-          return vim.notify("edit refused: " .. res.edit.reason, vim.log.levels.WARN, { title = "carl" })
-        end
-        local ok, err = here.apply_edit(loc.buf, range, res.edit.lines)
-        if ok then
-          vim.notify("edit applied (u to undo)", vim.log.levels.INFO, { title = "carl" })
-        else
-          vim.notify(err, vim.log.levels.WARN, { title = "carl" })
-        end
+        show_response(res.text, "Explain")
       end)
     )
   end
@@ -348,16 +355,16 @@ function M.setup_commands()
   end)
   cmd("CarlReview", function()
     local client = ensure_client()
+    start_progress("Review")
     client:request("review", {}, { on_progress = on_progress }, function(err, res)
       vim.schedule(function()
         if err then
-          return vim.notify("review failed: " .. err, vim.log.levels.ERROR, { title = "carl" })
+          return fail("review", err)
         end
         vim.g.carl_status = ("[review · %s %s · %s]"):format(res.model, res.effort, res.status)
         show_response(res.text, "Review")
       end)
     end)
-    notify("reviewing the working-copy diff")
   end)
   cmd("CarlExplain", function(c)
     local loc = location_from(c)
@@ -365,24 +372,15 @@ function M.setup_commands()
       open_prompt("explain", { loc = loc, text = c.args ~= "" and c.args or nil })
     end
   end, { range = true, nargs = "*" })
-  cmd("CarlEdit", function(c)
-    if c.args == "" then
-      return notify("edit needs an instruction: :CarlEdit {instruction}", vim.log.levels.WARN)
-    end
-    local loc = location_from(c)
-    if loc then
-      open_prompt("edit", { loc = loc, text = c.args })
-    end
-  end, { range = true, nargs = "*" })
 
   cmd("CarlTest", function(c)
     vim.cmd("silent! wall")
     local recipe = c.args ~= "" and c.args or "test"
-    notify("just " .. recipe)
-    ensure_client():request("test", { recipe = recipe }, nil, function(err, res)
+    start_progress("Test")
+    ensure_client():request("test", { recipe = recipe }, { on_progress = on_progress }, function(err, res)
       vim.schedule(function()
         if err then
-          return vim.notify("test failed to run: " .. err, vim.log.levels.ERROR, { title = "carl" })
+          return fail("test", err)
         end
         state.last_test = res
         local header = ("just %s: %s (%.1fs)\n\n"):format(
@@ -390,12 +388,7 @@ function M.setup_commands()
           res.exitCode == 0 and "pass" or "fail",
           res.durationMs / 1000
         )
-        if res.exitCode == 0 then
-          set_response(header .. res.output)
-          vim.notify(header:gsub("\n", ""), vim.log.levels.INFO, { title = "carl" })
-        else
-          show_response(header .. res.output, "Test")
-        end
+        show_response(header .. res.output, "Test")
       end)
     end)
   end, {

@@ -1,7 +1,7 @@
 # Migrate `carl` from node to a pure Lua nvim plugin
 
 ## Goal
-`carl` is an nvim plugin with no node process. It runs the `claude` CLI through `jobstart`, one read-only session per request, and keeps the workflow and floats that work today: plan, test, why, review, ask, explain, edit. The design is `../grey/docs/plan.md`, built here under the `carl` name. Every request still appends carl-schema events to `~/.config/carl/events.jsonl`, so cost history stays continuous.
+`carl` is an nvim plugin with no node process. It runs the `claude` CLI through `jobstart`, one read-only session per request, and keeps the workflow and floats that work today: plan, test, why, review, ask, explain. The design is `../grey/docs/plan.md`, built here under the `carl` name. Every request still appends carl-schema events to `~/.config/carl/events.jsonl`, so cost history stays continuous.
 
 ## Where we are
 - `carl serve` (`src/serve.ts`, `src/workflow.ts`) runs the workflow over JSON lines. It reuses `runSkill`, `ClaudeRunner`, the event log and the cost table.
@@ -15,12 +15,12 @@
 - **Strangler order.** The floats and commands stay as they are. Each node responsibility moves into a Lua module that `ui` calls directly. `rpc.lua` and `carl serve` are deleted only after `ui` no longer calls them.
 - **Behavior changes that come with the grey design.** Confirm these before step 1.
   - Sessions get `Read,Glob,Grep` only, with `--restricted`. Today they also get `Bash` under an OS sandbox. The model can no longer run git or shell commands, so the diff goes in the message.
-  - `carl code` and its validation loop go away. `edit` replaces a range in your buffer and is the only writer.
+  - `carl code` and its validation loop go away.
   - `mentor`, `pr-review`, `feedback` are already gone from the working tree.
   - Diff source: `jj diff --git`, then `git diff HEAD` as today's `getGitDiff` does. Grey's plan says jj only. Recommendation: keep the git fallback, it is four lines.
 - **Per-skill model and effort stay, as plugin options.** Grey's plan has only `:CarlModel` and `:CarlEffort` with one default. Carl's `plan` runs on opus with high effort, so `setup({ models = { plan = { model = "opus5.5", effort = "high" } } })` keeps that. `.carl/config.json` and `~/.config/carl/config.json` are not read. Confirm.
 - **`stats`, `bench`, the metrics DB, `degradation` and `context-cost` do not move.** They read `events.jsonl` and need node. Tag the last node commit `node-final` and keep them there. Porting `stats` to Lua is a separate task. Until then, `events.jsonl` keeps its schema so that tag still reads new events.
-- **Rules and skills carry over.** `rules/tools.md` names `Bash`, `Edit` and `Write`: rewrite it for three read tools. `git-policy.md`, `agents-file.md` and `help-error-messages.md` served `code` only: delete them, or keep a rule only if `edit` needs it. `skills/code.md` is deleted. `skills/review.md` and `skills/plan.md` change as in grey's steps 1.11 and 2.2.
+- **Rules and skills carry over.** `rules/tools.md` names `Bash`, `Edit` and `Write`: rewrite it for three read tools.  `skills/review.md` and `skills/plan.md` change as in grey's steps 1.11 and 2.2.
 - **The `claude` CLI is the only runtime dependency.** Flags are grey's list. The Bedrock env block comes from `src/claude-runner.ts`.
 
 ## Steps
@@ -39,17 +39,16 @@ Each step keeps the plugin working: `ui` still calls `rpc` until step 1.9. Impor
 1.4 **`events`.** `config_dir`, `write`, `new_id` (v4 UUID from `vim.uv.random`), ISO timestamps with milliseconds, `git_sha` and `git_branch`. Spec: field names and order equal the step 0.3 events byte for byte, apart from ids and times. The `test` event matches `recordTestRun`.
 1.5 **`prompt`.** `build_persona(root, skill)`: rules, then the skill, then the workspace and `AGENTS.md`. `build_message({ test, diff, body })`: the `---` joined parts from `src/workflow.ts`. Spec: ported from `workflow.test.ts`.
 1.6 **`vcs`.** `diff(root, cb)`, `cap(text, max, from)`, ANSI strip. Spec: ported from `workflow.test.ts`. The error outside a repo names the fix.
-1.7 **`here`.** Add `location` and `parse_edit` beside the existing `apply_edit`. Spec: ported from `workflow.test.ts` and `serve.test.ts`.
-1.8 **`core`.** `core.new(deps)` with `ask`, `plan`, `review`, `edit`, `explain`, `test`, `set_model`, `set_effort`, a serial queue, the transcript append, and the plan's rule that every request closes its own session. Spec: ported from `serve.test.ts` and grey's `core_spec` list.
+1.8 **`core`.** `core.new(deps)` with `ask`, `plan`, `review`, `explain`, `test`, `set_model`, `set_effort`, a serial queue, the transcript append, and the plan's rule that every request closes its own session. Spec: ported from `serve.test.ts` and grey's `core_spec` list.
 1.9 **Switch `ui` from `rpc` to `core`.** The request and callback shapes already match. Delete `lua/carl/rpc.lua` and `tests/rpc_spec.lua`.
 1.10 **Real-world check, with node still installed.**
-  - Run the same `ask`, `plan`, `edit` and `explain` through the Lua path and the tagged node build. Compare `modelUsage`, cost and tool-call counts. A large gap means a flag or env difference.
+  - Run the same `ask`, `plan`, and `explain` through the Lua path and the tagged node build. Compare `modelUsage`, cost and tool-call counts. A large gap means a flag or env difference.
   - Confirm `plan` with opus and high effort sends `--effort high`.
   - Quit nvim. `pgrep -fl 'claude -p'` shows nothing.
 
 ### Milestone 2: workflow content
 2.2 Rewrite `rules/tools.md`. Delete the `code`-only rules and `skills/code.md`.
-2.3 Check by hand: `gF` on a finding jumps to the line. `:CarlWhy` after a red `:CarlTest` sends the output and the diff. `:CarlEdit` refusal and stale-tick cases leave the buffer unchanged.
+2.3 Check by hand: `gF` on a finding jumps to the line. `:CarlWhy` after a red `:CarlTest` sends the output and the diff.
 
 ### Milestone 3: remove node
 3.1 Delete `src/`, `dist/`, `node_modules/`, `package.json`, `package-lock.json`, `tsconfig*.json`, `jest.config.js`, `build.mjs`, `bench/`.
@@ -58,7 +57,6 @@ Each step keeps the plugin working: `ui` still calls `rpc` until step 1.9. Impor
 
 ### Milestone 4: your nvim config
 4.1 Replace `~/.config/nvim/lua/carl.lua` with a plugin spec (`dir = "~/src-dheater/carl"`) and a keymap file that calls the `:Carl*` commands. Keep the same keys: `cp`, `ca`, `ce`, `cx`, `cc`, `ct`, `cw`, `cr`.
-4.2 `<leader>cv` (code) has no target. Drop it, or point it at `:CarlEdit` with a range.
 4.3 Keep `carl.lua.bak` until a week of use shows nothing is missing.
 
 ## Tests
@@ -86,6 +84,5 @@ All under `tests/`, run by `just test`. Every module except `ui` takes its I/O a
 - **Not read:** your lazy.nvim setup, `:help channel` beyond `jobstart`, `bench/` contents.
 
 ## Questions for you
-- Is dropping `Bash` and `carl code` acceptable now, or should `code` survive until `edit` proves itself?
 - Per-skill models as `setup` options, or the grey default of one model plus `:CarlModel`?
 - Keep the git fallback for the diff?

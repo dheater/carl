@@ -2,7 +2,6 @@ import {
   buildMessage,
   cap,
   location,
-  parseEdit,
   stripAnsi,
   DIFF_CAP,
 } from "./workflow";
@@ -59,27 +58,5 @@ describe("location", () => {
     expect(location("a.ts", { line: 4 }, ["x"], "")).toBe(
       "Location: a.ts:4 (insert after this line)\n\n```\nx\n```",
     );
-  });
-});
-
-describe("parseEdit", () => {
-  it("keeps lines as written, dropping one trailing newline", () => {
-    expect(parseEdit("a\n\nb\n")).toEqual({
-      kind: "lines",
-      lines: ["a", "", "b"],
-    });
-    expect(parseEdit("```\na\n```")).toEqual({
-      kind: "lines",
-      lines: ["```", "a", "```"],
-    });
-  });
-  it("turns REFUSE into a reason", () => {
-    expect(parseEdit("REFUSE: needs an import\n")).toEqual({
-      kind: "refuse",
-      reason: "needs an import",
-    });
-  });
-  it("rejects an empty reply", () => {
-    expect(() => parseEdit("  \n")).toThrow("edit reply was empty");
   });
 });

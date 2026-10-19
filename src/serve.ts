@@ -30,7 +30,6 @@ import {
   buildMessage,
   describeTest,
   location,
-  parseEdit,
   stripAnsi,
   TEST_OUTPUT_CAP,
   type Range,
@@ -95,22 +94,14 @@ export function createServer(deps: Deps): Server {
     return { text: result.response, status, model: m, effort: e };
   }
 
-  async function atLocation(
-    skill: "edit" | "explain",
-    params: Params,
-    progress: (line: string) => void,
-  ) {
-    const range = params.range as Range;
-    const text = String(params.text ?? "").trim();
-    if (skill === "edit" && !text) throw new Error("edit needs an instruction");
+  async function explain(params: Params, progress: (line: string) => void) {
     const body = location(
       String(params.path),
-      range,
+      params.range as Range,
       params.lines as string[],
-      text,
+      String(params.text ?? "").trim(),
     );
-    const out = await ask(skill, body, {}, progress, `You (${skill})`);
-    return skill === "edit" ? { ...out, edit: parseEdit(out.text) } : out;
+    return ask("explain", body, {}, progress, "You (explain)");
   }
 
   return {
@@ -144,8 +135,7 @@ export function createServer(deps: Deps): Server {
             "You (review)",
           );
         case "explain":
-        case "edit":
-          return atLocation(method, params, progress);
+          return explain(params, progress);
         case "test": {
           const recipe = String(params.recipe || "test");
           const run = await deps.runTest(recipe);

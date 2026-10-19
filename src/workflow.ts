@@ -1,6 +1,6 @@
 /**
  * The pairing workflow's pure parts: the message each request sends, the caps on
- * what goes into it, and the reply an editor places in a buffer. `serve.ts`
+ * what goes into it, and the `Location:` block. `serve.ts`
  * does the I/O; nothing here touches a file, a process or a buffer.
  */
 
@@ -60,7 +60,7 @@ export function buildMessage(parts: {
   return sections.join("\n\n---\n\n");
 }
 
-/** The `Location:` block `skills/edit.md` and `skills/explain.md` expect. */
+/** The `Location:` block `skills/explain.md` expects. */
 export function location(
   path: string,
   range: Range,
@@ -73,19 +73,4 @@ export function location(
       : `Location: ${path}:${range.line} (insert after this line)`;
   const body = `${head}\n\n\`\`\`\n${lines.join("\n")}\n\`\`\``;
   return instruction ? `${body}\n\n${instruction}` : body;
-}
-
-export type EditReply =
-  | { kind: "lines"; lines: string[] }
-  | { kind: "refuse"; reason: string };
-
-/**
- * The reply is the lines as written: one trailing newline dropped, no code fence
- * stripped. A fenced reply goes into the buffer as it came, and `u` undoes it.
- */
-export function parseEdit(reply: string): EditReply {
-  if (!reply.trim()) throw new Error("edit reply was empty");
-  const refusal = reply.match(/^REFUSE:([\s\S]*)$/);
-  if (refusal) return { kind: "refuse", reason: refusal[1].trim() };
-  return { kind: "lines", lines: reply.replace(/\n$/, "").split("\n") };
 }
