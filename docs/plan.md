@@ -25,11 +25,6 @@
 
 ## Steps
 
-### Milestone 0: freeze the baseline
-0.1 Commit the working tree as it stands. Tag it `node-final`.
-0.2 Record two real stream-json transcripts with the final node build: one `ask` that calls a tool, one failed run. Save them under `tests/fixtures/`. They are the parity input for the recorder and cost ports.
-0.3 Capture the `prompt`, `skill` and `tool_call` events that `carl serve` wrote for the `ask` run. They are the parity target for `events`.
-
 ### Milestone 1: port the core, module by module
 Each step keeps the plugin working: `ui` still calls `rpc` until step 1.9. Imports go one way: `models`, `options`, `recorder`, `session`, `prompt`, `vcs`, `events`, `cost`, `core`, `ui`.
 
@@ -45,10 +40,6 @@ Each step keeps the plugin working: `ui` still calls `rpc` until step 1.9. Impor
   - Run the same `ask`, `plan`, and `explain` through the Lua path and the tagged node build. Compare `modelUsage`, cost and tool-call counts. A large gap means a flag or env difference.
   - Confirm `plan` with opus and high effort sends `--effort high`.
   - Quit nvim. `pgrep -fl 'claude -p'` shows nothing.
-
-### Milestone 2: workflow content
-2.2 Rewrite `rules/tools.md`. Delete the `code`-only rules and `skills/code.md`.
-2.3 Check by hand: `gF` on a finding jumps to the line. `:CarlWhy` after a red `:CarlTest` sends the output and the diff.
 
 ### Milestone 3: remove node
 3.1 Delete `src/`, `dist/`, `node_modules/`, `package.json`, `package-lock.json`, `tsconfig*.json`, `jest.config.js`, `build.mjs`, `bench/`.

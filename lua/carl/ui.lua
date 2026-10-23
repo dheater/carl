@@ -96,17 +96,25 @@ local function set_response(text)
   vim.bo[buf].modifiable = false
 end
 
+-- Stores the result in the response buffer. A float the user hid stays hidden:
+-- `:CarlToggle` reopens it with the result.
 local function show_response(text, title)
+  title = title or "Response"
   set_response(text)
-  hide(state.prompt)
-  open(state.response, title or "Response")
+  state.response.title = title
+  if shown(state.response) then
+    open(state.response, title)
+  else
+    notify(title .. " ready (:CarlToggle to show)")
+  end
 end
 
 -- Opens the response float to collect progress lines until the result replaces them.
 local function start_progress(title)
   set_response("Waiting for the model...")
+  state.response.title = title .. " (running)"
   hide(state.prompt)
-  open(state.response, title .. " (running)")
+  open(state.response, state.response.title)
 end
 
 local function on_progress(line)
@@ -285,9 +293,13 @@ local function prompt_buf()
   vim.api.nvim_create_autocmd("BufWriteCmd", {
     buffer = p.buf,
     callback = function()
-      send()
-      -- Closing inside the autocmd would make `:wq` quit the window underneath.
+      -- `:wq` quits the current window right after this autocmd. `send` opens the
+      -- progress float and focuses it, so run it later or `:wq` closes that float.
+      vim.bo[p.buf].modified = false
+      state.sending = true
       vim.schedule(function()
+        send()
+        state.sending = false
         hide(state.prompt)
       end)
     end,
@@ -296,7 +308,7 @@ local function prompt_buf()
   vim.api.nvim_create_autocmd("QuitPre", {
     buffer = p.buf,
     callback = function()
-      if state.draft and prompt_text() ~= "" then
+      if not state.sending and state.draft and prompt_text() ~= "" then
         discard()
       end
     end,
@@ -419,7 +431,7 @@ function M.setup_commands()
     elseif state.draft then
       open_prompt(state.draft.skill)
     elseif state.response.buf and vim.api.nvim_buf_is_valid(state.response.buf) then
-      open(state.response, "Response")
+      open(state.response, state.response.title or "Response")
     else
       notify("nothing to show")
     end
