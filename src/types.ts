@@ -43,9 +43,8 @@ export interface AgentRunRequest {
   instruction: string;
   effort: EffortLevel;
   /**
-   * Reviewing skills must not change the workspace. Enforced by the runtime's
-   * sandbox rather than by withholding write tools, so `bash` cannot route
-   * around it.
+   * Reviewing skills must not change the workspace. Enforced by withholding
+   * the write tools; no skill has a shell to route around that.
    */
   readOnly: boolean;
   onToolCall?: (event: ToolCallEvent) => void;

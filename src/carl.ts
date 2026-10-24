@@ -13,7 +13,6 @@ import {
 } from "./skill";
 import { EFFORT_LEVELS, isEffortLevel } from "./types";
 import type { EffortLevel } from "./types";
-import { serve } from "./serve";
 import { cmdStats } from "./stats-command";
 import { ClaudeRunner, BEDROCK_MODEL_IDS } from "./claude-runner";
 import type { AgentRunner } from "./types";
@@ -285,9 +284,6 @@ function usage(): void {
   console.error(
     `  review        Run reviewer once (cleanup/refactor your own local changes)`,
   );
-  console.error(
-    "  serve         Run the editor workflow: JSON requests on stdin, replies on stdout (see nvim/)",
-  );
   console.error("  reset         Clear .agent/");
   console.error(
     "  stats         Report cost, tokens, turns, and duration per skill from the event log",
@@ -380,11 +376,6 @@ async function main(): Promise<void> {
     // create one as a side effect of asking how much carl costs.
     if (command === "stats") {
       cmdStats(args.slice(1));
-      return;
-    }
-
-    if (command === "serve") {
-      await serve(workspaceRoot);
       return;
     }
 

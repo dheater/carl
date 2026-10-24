@@ -79,16 +79,15 @@ describe("buildQueryOptions", () => {
     effort: "default" as const,
   };
 
-  test("a read-only run gets no write tools and a sandbox that refuses the workspace", () => {
+  test("a read-only run gets only the read tools", () => {
     const options = buildQueryOptions({ ...base, readOnly: true });
-    expect(options.tools).toEqual(["Read", "Glob", "Grep", "Bash"]);
-    expect(options.sandbox?.failIfUnavailable).toBe(true);
-    expect(options.sandbox?.filesystem?.denyWrite).toEqual(["/work"]);
+    expect(options.tools).toEqual(["Read", "Glob", "Grep"]);
+    expect(options.allowedTools).toEqual(options.tools);
   });
 
-  test("a writable run gets edit and write", () => {
+  test("a writable run adds edit and write, and still no shell", () => {
     const options = buildQueryOptions({ ...base, readOnly: false });
-    expect(options.tools).toEqual(expect.arrayContaining(["Edit", "Write"]));
+    expect(options.tools).toEqual(["Read", "Glob", "Grep", "Edit", "Write"]);
   });
 
   test("default effort sends none; any other level is passed through", () => {

@@ -27,9 +27,7 @@ to pass.
 ## Prerequisites
 
 - Node.js 18+. Carl is developed and tested on Node 26.
-- macOS or Linux. Every run needs an OS sandbox and fails without one: macOS
-  ships Seatbelt, and Linux needs `bubblewrap` installed. Windows is
-  unsupported.
+- macOS or Linux. Windows is unsupported.
 - AWS credentials with Bedrock access, in the environment or a profile the AWS
   SDK chain can find (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, `~/.aws`,
   or an IAM role).
@@ -76,27 +74,6 @@ transcripts there.
 `npm ci` prints an `allow-scripts` warning listing packages whose install
 scripts were skipped. That is expected and nothing is broken: the SDK's binaries
 are prebuilt.
-
-## Neovim
-
-`carl serve` speaks JSON lines on stdin and stdout, and the repo root is also an
-nvim plugin that drives it with two floats: a prompt and a response. Add the
-clone to the runtimepath (lazy.nvim: `dir = "~/src-dheater/carl"`) with `carl`
-on your `PATH`, or set `vim.g.carl_cmd = { "node", "/path/dist/carl.mjs", "serve" }`.
-
-| Command | Does |
-| --- | --- |
-| `:CarlPlan` | Plan in the prompt float; the reply opens in the response float and is saved to `.agent/notes/plan.md`. |
-| `:CarlTest [recipe]` | Runs `just <recipe>` (default `test`). A failure opens its output; a pass only notifies. |
-| `:CarlWhy` | Opens an ask prompt about the last test run. The output and the diff go out when you send. |
-| `:CarlReview` | Reviews the working-copy diff. |
-| `:CarlAsk` | Asks a question. |
-| `:CarlExplain [question]` | Explains the cursor line or the visual selection. |
-| `:CarlToggle` | Hides whichever float is showing, or shows the draft, or the last reply. |
-| `:CarlModel`, `:CarlEffort`, `:CarlStop` | Session settings; stop the server. |
-
-`:w` or `:wq` in the prompt sends it; `:q` discards the draft; `:CarlToggle`
-hides it and keeps it. Replies are appended to `.agent/carl/transcript.md`. Specs: `just test-lua`.
 
 ## Configuration
 
@@ -185,10 +162,8 @@ Details worth knowing:
 - A command that has not finished in 15 minutes is killed and **not** retried:
   `spawnSync` discards a killed process's output, so there would be nothing to
   hand the repair session.
-- "Changed no file" means no successful `write`/`edit` tool call. `bash` does
-  not count — nearly every session runs it to look around — so a session that
-  only mutated files through `sed -i` reads as stalled. The cost of that is
-  stopping early and handing back to you.
+- "Changed no file" means no successful `write`/`edit` tool call. Sessions
+  have no shell, so those are the only ways a session can change a file.
 - If validation is still failing when the loop ends, carl says so after the
   notes close, prints the output, and exits non-zero. Nothing is reverted — the
   workspace is left as the last run made it. The message says _why_ it stopped,
@@ -220,17 +195,14 @@ Three consequences worth knowing:
 
 - **The persona is the whole system prompt.** Carl's rules and skill replace
   Claude Code's own prompt, so nothing sits ahead of the rules'
-  `[ABSOLUTE — overrides all]` block. The model gets `Read`, `Grep`, `Glob` and
-  `Bash`, plus `Edit` and `Write` where the skill may change the workspace —
-  nothing else Claude Code ships. The log records them lowercased (`read`,
+  `[ABSOLUTE — overrides all]` block. The model gets `Read`, `Grep` and `Glob`,
+  plus `Edit` and `Write` where the skill may change the workspace — nothing
+  else Claude Code ships, and no shell. The log records them lowercased (`read`,
   `edit`), as earlier runtimes spelled them, so `carl stats` keeps grouping old
   and new runs together.
-- **`ask`, `plan` and `review` are sandboxed read-only** — they cannot write at
-  all. `code` runs workspace-write. Read-only skills get no write tools, and `bash` runs
-  in the OS sandbox (Seatbelt on macOS, bubblewrap on Linux) with the workspace
-  denied for writing, so it cannot route around them. A machine with no sandbox
-  fails the run rather than running it unenforced. The sandbox also limits
-  network access from `bash`.
+- **`ask`, `plan` and `review` are read-only** — they get no write tools, and
+  with no shell there is nothing to route around that. `code` also gets `Edit`
+  and `Write`.
 - **No session is saved.** Each run starts from an empty conversation and
   nothing is written to `~/.claude/projects/`. The human carries state from one
   run to the next.
@@ -278,8 +250,8 @@ line.
 ## Ask and plan
 
 Two read-only commands for the part of the work that is thinking rather than
-typing. Neither can change a file — the sandbox is read-only, so "writes
-nothing" is enforced rather than promised.
+typing. Neither can change a file — they get no write tools and no shell,
+so "writes nothing" is enforced rather than promised.
 
 ```bash
 carl ask                     # editor opens for the question
@@ -316,7 +288,7 @@ for by the expensive one after it.
 Claude Code has a plan permission mode, and carl deliberately does not use it.
 Its exit asks a human to approve the plan mid-run, and carl has no interactive
 channel during a run: carl's approval is the editor, after the run. So
-`carl plan` is a carl skill with a read-only sandbox and a file handoff, which
+`carl plan` is a carl skill with a read-only session and a file handoff, which
 lands in the same place: explore, do not touch the code, present a plan a human
 approves before anything is built.
 

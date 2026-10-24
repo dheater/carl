@@ -40,7 +40,7 @@ export const MAX_TURNS = 80;
 export const MAX_BUDGET_USD = 10;
 
 /** The tools a skill may call. Everything else Claude Code ships stays off. */
-const READ_TOOLS = ["Read", "Glob", "Grep", "Bash"];
+const READ_TOOLS = ["Read", "Glob", "Grep"];
 const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
 
 /**
@@ -55,12 +55,11 @@ const WRITE_TOOLS = [...READ_TOOLS, "Edit", "Write"];
  *   only cost tokens on every turn.
  * - `persistSession: false` because the human, not a transcript, carries state
  *   from one run to the next.
- * - `dontAsk` because nothing can answer a prompt mid-run. The tool list and
- *   the sandbox bound the run instead; carl's approval is the editor.
- * - Read-only skills get no write tools, and the OS sandbox refuses workspace
- *   writes from `bash`, so `tee` cannot route around the missing `write`.
- *   `failIfUnavailable` because a read-only contract the OS does not enforce is
- *   a suggestion.
+ * - `dontAsk` because nothing can answer a prompt mid-run. The tool list
+ *   bounds the run instead; carl's approval is the editor.
+ * - No skill gets a shell, so the tool list is the whole contract: read-only
+ *   skills get no write tools and have no other way to change a file. No OS
+ *   sandbox is needed, because the sandbox only ever governed `bash`.
  * - `maxTurns` and `maxBudgetUsd` stop a runaway run before it spends a week's
  *   budget.
  */
@@ -86,13 +85,6 @@ export function buildQueryOptions(opts: {
     maxTurns: MAX_TURNS,
     maxBudgetUsd: MAX_BUDGET_USD,
     ...(effort === "default" ? {} : { effort }),
-    sandbox: {
-      enabled: true,
-      failIfUnavailable: true,
-      autoAllowBashIfSandboxed: true,
-      allowUnsandboxedCommands: false,
-      ...(readOnly ? { filesystem: { denyWrite: [workspaceRoot] } } : {}),
-    },
     env: {
       ...process.env,
       CLAUDE_CODE_USE_BEDROCK: "1",

@@ -174,7 +174,6 @@ type CarlConfig = {
     code?: ModelSetting;
     ask?: ModelSetting;
     plan?: ModelSetting;
-    explain?: ModelSetting;
     review?: ModelSetting;
   };
   /**
@@ -192,7 +191,6 @@ export const DEFAULT_MODELS: Record<string, string> = {
   code: "sonnet5.5",
   ask: "haiku5.5",
   plan: "opus5.5",
-  explain: "haiku5.5",
   review: "sonnet5.5",
 };
 
@@ -525,7 +523,7 @@ export function buildSkillInstruction(
 ): string {
   let instruction = "";
   if (workspaceRoot) {
-    instruction += `# Workspace\n\nThe workspace root is \`${workspaceRoot}\`. The bash tool already runs with this as the working directory — never prefix commands with \`cd ${workspaceRoot} &&\` or \`cd /workspace &&\`.`;
+    instruction += `# Workspace\n\nThe workspace root is \`${workspaceRoot}\`.`;
 
     const agentsMdPath = path.join(workspaceRoot, "AGENTS.md");
     if (fs.existsSync(agentsMdPath)) {
@@ -543,7 +541,7 @@ export function buildSkillInstruction(
   if (isReadOnlySkill(skill)) {
     instruction +=
       "\n\n---\n\n# Sandbox\n\n" +
-      `This session is read-only. The filesystem sandbox refuses every write, including through \`bash\`, and that is what \`carl ${skill}\` is for — it is not a misconfiguration and there is no way to grant access mid-run. If a write is denied, do not report it, do not ask for write access, and do not tell the human to apply something by hand. Carl saves your response to \`.agent/notes/${skill}.md\`, which is how the work leaves this session.\n`;
+      `This session is read-only. It has no tool that writes, and that is what \`carl ${skill}\` is for — it is not a misconfiguration and there is no way to grant access mid-run. Do not report it as a blocker, do not ask for write access, and do not tell the human to apply something by hand. Carl saves your response to \`.agent/notes/${skill}.md\`, which is how the work leaves this session.\n`;
   }
 
   // Which command proves the work is a fact about the project, so carl states it

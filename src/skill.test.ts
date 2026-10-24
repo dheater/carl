@@ -73,12 +73,10 @@ class MockRunner implements AgentRunner {
 }
 
 describe("buildSkillInstruction", () => {
-  test("includes workspace root path and discourages cd prefix", () => {
+  test("includes workspace root path", () => {
     const instruction = buildSkillInstruction("code", "/my/project");
     expect(instruction).toContain("# Workspace");
     expect(instruction).toContain("/my/project");
-    expect(instruction).toContain("never prefix commands with");
-    expect(instruction).toContain("cd /workspace &&");
   });
 
   test("omits workspace section when workspaceRoot is not provided", () => {
@@ -148,7 +146,7 @@ describe("buildSkillInstruction", () => {
 
   test("read-only skills are told the denial is deliberate", () => {
     // A `carl plan` run that hit a denied write once reported "grant write
-    // access" instead of a plan. The sandbox mode is a fact carl knows, so carl
+    // access" instead of a plan. Read-only is a fact carl knows, so carl
     // states it rather than letting the session infer a misconfiguration.
     for (const skill of ["ask", "plan", "review"]) {
       const instruction = buildSkillInstruction(skill, "/proj");
@@ -292,7 +290,7 @@ describe("runSkill", () => {
 
   test("runs ask and plan read-only, so neither can touch the workspace", async () => {
     // These two are the whole contract of `carl ask` and `carl plan`. The skill
-    // files say "writes nothing"; the sandbox is what makes that true.
+    // files say "writes nothing"; withholding the write tools makes that true.
     for (const skill of ["ask", "plan"]) {
       const runner = new MockRunner();
       await runSkill(
