@@ -11,10 +11,8 @@ function M.build_env()
   }
 end
 
-local READ_TOOLS = { "Read", "Glob", "Grep" }
-
 function M.build_argv(opts)
-  local tools = table.concat(READ_TOOLS, ",")
+  local READ_TOOLS = "Read,Glob,Grep"
   local argv = {
     "claude",
     "-p",
@@ -24,14 +22,13 @@ function M.build_argv(opts)
     "stream-json",
     "--verbose",
     "--restricted", -- Drops the tools that run commands or code.
+    "--strict-mcp-config",
     "--tools",
-    tools,
+    READ_TOOLS,
     "--allowed-tools",
-    tools,
+    READ_TOOLS,
     "--permission-mode",
     "dontAsk", -- Noone can answer a question mid-run with carl.
-    "--setting-sources",
-    "project", -- Read only the project files. Not ~/.claude, etc...
     "--no-session-persistence", -- Do not save to disk. No resume.
     "--settings",
     '{"includeGitInstructions":false}', -- Git is blocked

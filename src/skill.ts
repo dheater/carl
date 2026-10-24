@@ -190,9 +190,9 @@ type CarlConfig = {
 
 export const DEFAULT_MODELS: Record<string, string> = {
   code: "sonnet5.5",
-  ask: "sonnet5.5",
+  ask: "haiku5.5",
   plan: "opus5.5",
-  explain: "sonnet5.5",
+  explain: "haiku5.5",
   review: "sonnet5.5",
 };
 
