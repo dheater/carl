@@ -3,7 +3,7 @@
 local cost = require("carl.cost")
 local events = require("carl.events")
 local models = require("carl.models")
-local options = require("carl.options")
+local cluade = require("carl.claude")
 local prompt = require("carl.prompt")
 local Session = require("carl.session")
 
@@ -113,8 +113,8 @@ function Core:ask(params, on_progress, cb)
   local started = vim.uv.now()
 
   local ok, session = pcall(Session.new, {
-    argv = options.build_argv({ persona = persona, model_id = models.BEDROCK_MODEL_IDS[model], effort = effort }),
-    env = options.build_env(),
+    argv = cluade.build_argv({ persona = persona, model_id = models.BEDROCK_MODEL_IDS[model], effort = effort }),
+    env = cluade.build_env(),
     cwd = root,
     model = model,
     effort = effort,

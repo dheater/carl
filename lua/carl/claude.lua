@@ -23,6 +23,7 @@ function M.build_argv(opts)
     "--output-format",
     "stream-json",
     "--verbose",
+    "--restricted", -- Drops the tools that run commands or code.
     "--tools",
     tools,
     "--allowed-tools",
