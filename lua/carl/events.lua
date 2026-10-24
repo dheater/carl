@@ -1,3 +1,4 @@
+local vcs = require("carl.vcs")
 
 local M = {}
 
@@ -49,37 +50,6 @@ function M.timestamp()
   return os.date("!%Y-%m-%dT%H:%M:%S", sec) .. string.format(".%03dZ", math.floor(usec / 1000))
 end
 
--- First line of stdout from a command, or nil when it fails or prints nothing.
--- A missing executable makes `vim.system` throw, so the call sits in a pcall.
-local function first_line(cmd, root)
-  local ok, res = pcall(function()
-    return vim.system(cmd, { cwd = root, text = true }):wait()
-  end)
-  if not ok or res.code ~= 0 then
-    return nil
-  end
-  local out = vim.trim(res.stdout or "")
-  if out == "" then
-    return nil
-  end
-  return out
-end
-
--- jj first, then git, as `getCurrentBranch` does.
----@param root string
----@return string|nil
-function M.git_branch(root)
-  return first_line({ "jj", "log", "--no-graph", "-r", "@", "--template", "local_bookmarks" }, root)
-    or first_line({ "git", "rev-parse", "--abbrev-ref", "HEAD" }, root)
-end
-
----@param root string
----@return string|nil
-function M.git_sha(root)
-  return first_line({ "jj", "log", "--no-graph", "-r", "@", "--template", "commit_id" }, root)
-    or first_line({ "git", "rev-parse", "HEAD" }, root)
-end
-
 -- One id per nvim process, like `INVOCATION_ID` per node process.
 local INVOCATION_ID = M.new_id()
 
@@ -100,7 +70,7 @@ end
 ---@param model string
 ---@param effort string "default" when none is set
 function M.context(root, run_id, skill, model, effort)
-  local branch, sha = M.git_branch(root), M.git_sha(root)
+  local branch, sha = vcs.branch(root), vcs.sha(root)
   return {
     run_id = run_id,
     skill = skill,

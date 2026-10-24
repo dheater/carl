@@ -1,10 +1,4 @@
-import {
-  buildMessage,
-  cap,
-  location,
-  stripAnsi,
-  DIFF_CAP,
-} from "./workflow";
+import { buildMessage, cap, location, stripAnsi, DIFF_CAP } from "./workflow";
 
 describe("cap", () => {
   it("keeps the start and names the cut", () => {

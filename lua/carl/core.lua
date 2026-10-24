@@ -20,7 +20,6 @@ function M.new(deps)
   return setmetatable({ deps = deps }, Core)
 end
 
--- "Completed in 1.2s · 3 turns · 100 in / 20 out tokens · $0.0012"
 local function format_status(usage, duration_ms)
   local parts = { ("%.1fs"):format(duration_ms / 1000) }
   if usage.turns then
@@ -103,9 +102,7 @@ function Core:ask(params, on_progress, cb)
     )
   end
   if not models.is_effort_level(effort) then
-    return cb(
-      ("Effort %q is not valid. Use one of: %s."):format(effort, table.concat(models.EFFORT_LEVELS, ", "))
-    )
+    return cb(("Effort %q is not valid. Use one of: %s."):format(effort, table.concat(models.EFFORT_LEVELS, ", ")))
   end
 
   local root = self.deps.root

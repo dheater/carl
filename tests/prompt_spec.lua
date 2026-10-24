@@ -45,7 +45,11 @@ return {
   workspace_has_agents_md_then_sandbox = function()
     local ws = tree({ ["AGENTS.md"] = "\n  be kind\n\n" })
     local out = prompt.build_workspace(ws, "plan")
-    assert(out:find("^# Workspace\n\nThe workspace root is `" .. vim.pesc(ws) .. "`%.\n\n%-%-%-\n\nbe kind\n\n%-%-%-\n\n# Sandbox"))
+    assert(
+      out:find(
+        "^# Workspace\n\nThe workspace root is `" .. vim.pesc(ws) .. "`%.\n\n%-%-%-\n\nbe kind\n\n%-%-%-\n\n# Sandbox"
+      )
+    )
     assert(out:find(".agent/notes/plan.md", 1, true))
     assert(not out:lower():find("bash"), "sandbox text must not mention bash")
   end,
